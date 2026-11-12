@@ -1,0 +1,84 @@
+using System;
+using DigitalTrees.Sim;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DigitalTrees.View
+{
+    /// §15.8: одна текстура W×H, один пиксель = одна клетка, фильтр Point.
+    /// По U текстура замкнута (Repeat, §3.4), по V Clamp. Рельеф рисуется один раз в «подложку».
+    public sealed class MapRenderer : MonoBehaviour
+    {
+        [SerializeField] RawImage target;
+
+        Texture2D tex;
+        Color32[] buf, back;
+        int selX, selY;
+
+        public int Width { get; private set; }
+        public int Height { get; private set; }
+        public bool Dirty { get; private set; }
+        public bool HasSelection { get; private set; }
+
+        /// Новая симуляция: пересоздаёт текстуру при смене размера и строит подложку (небо + земля).
+        public void Bind(Simulation sim)
+        {
+            var w = sim.World; var T = w.T;
+            if (tex == null || w.W != Width || w.H != Height)
+            {
+                if (tex != null) Destroy(tex);
+                Width = w.W; Height = w.H;
+                tex = new Texture2D(Width, Height, TextureFormat.RGBA32, false, false)
+                {
+                    name = "DigitalTreesMap",
+                    filterMode = FilterMode.Point,
+                    wrapModeU = TextureWrapMode.Repeat,
+                    wrapModeV = TextureWrapMode.Clamp
+                };
+                buf = new Color32[Width * Height];
+                back = new Color32[Width * Height];
+                target.texture = tex;
+            }
+            for (int y = 0; y < Height; y++)
+                for (int x = 0; x < Width; x++)
+                    back[y * Width + x] = y < T.Height[x] ? UiTheme.Ground : UiTheme.Empty;
+            HasSelection = false;
+            Dirty = true;
+        }
+
+        public void SetSelection(int x, int y) { selX = x; selY = y; HasSelection = true; Dirty = true; }
+        public void ClearSelection() { if (HasSelection) { HasSelection = false; Dirty = true; } }
+
+        public void Render(Simulation sim)
+        {
+            var w = sim.World; var C = w.C; var S = w.S;
+            int W = Width;
+            Array.Copy(back, buf, buf.Length);
+            Color32 bud = UiTheme.Bud, tree = UiTheme.Tree, seed = UiTheme.Seed;
+            for (int i = 0; i < C.High; i++)
+                if (C.Alive[i]) buf[C.Y[i] * W + C.X[i]] = C.IsBud[i] != 0 ? bud : tree;
+            for (int i = 0; i < S.High; i++)
+                if (S.Alive[i]) buf[S.Y[i] * W + S.X[i]] = seed;       // Seed всегда в своей клетке (§11.1)
+            if (HasSelection) DrawMarker();
+            tex.SetPixels32(buf);
+            tex.Apply(false);
+            Dirty = false;
+        }
+
+        /// Рамка 5×5 вокруг выбранной клетки (замкнута по x).
+        void DrawMarker()
+        {
+            for (int dy = -2; dy <= 2; dy++)
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    if (Mathf.Abs(dx) != 2 && Mathf.Abs(dy) != 2) continue;
+                    int y = selY + dy;
+                    if (y < 0 || y >= Height) continue;
+                    int x = ((selX + dx) % Width + Width) % Width;
+                    buf[y * Width + x] = UiTheme.Accent;
+                }
+        }
+
+        void OnDestroy() { if (tex != null) Destroy(tex); }
+    }
+}

@@ -1,0 +1,91 @@
+using System;
+
+namespace DigitalTrees.Sim
+{
+    /// §10.2: связность деревьев. Проверяются только деревья, где кто-то умер или отделился (Dirty).
+    public static class ConnectivitySystem
+    {
+        /// Клетка закреплена, если хотя бы один из 4 соседей это Ground (с замыканием по x).
+        /// Граница мира сама клетку не закрепляет: сосед вне карты не считается Ground.
+        public static bool Anchored(World w, int x, int y)
+        {
+            for (int d = 0; d < 4; d++)
+            {
+                int ny = y + Dir.DY[d];
+                if (ny < 0 || ny >= w.H) continue;
+                int nx = x + Dir.DX[d];
+                if (nx < 0) nx = w.W - 1; else if (nx >= w.W) nx = 0;
+                if (ny < w.T.Height[nx]) return true;
+            }
+            return false;
+        }
+
+        public static void Process(World w)
+        {
+            if (w.DirtyN == 0) return;
+            w.NoDirty = true;                               // удаления внутри проверки не помечают деревья заново
+            for (int i = 0; i < w.DirtyN; i++)
+            {
+                int t = w.DirtyList[i];
+                bool was = w.Tr.Dirty[t];
+                w.Tr.Dirty[t] = false;
+                if (was && w.Tr.Alive[t]) CheckTree(w, t);
+            }
+            w.DirtyN = 0;
+            w.NoDirty = false;
+        }
+
+        static void CheckTree(World w, int t)
+        {
+            var C = w.C; var Tr = w.Tr; int W = w.W, H = w.H;
+            int need = Tr.Cells[t];
+            if (w.Stack.Length < need) Array.Resize(ref w.Stack, Math.Max(need, w.Stack.Length * 2));
+            int[] st = w.Stack;
+            int stamp = ++w.VisitStamp, sp = 0;
+
+            for (int ci = Tr.Head[t]; ci >= 0; ci = C.Next[ci])
+                if (Anchored(w, C.X[ci], C.Y[ci])) { C.Visit[ci] = stamp; st[sp++] = ci; }
+            if (sp == 0) { Dissolve(w, t); return; }
+
+            int held = sp;
+            while (sp > 0)
+            {
+                int ci = st[--sp], x = C.X[ci], y = C.Y[ci];
+                for (int d = 0; d < 4; d++)
+                {
+                    int ny = y + Dir.DY[d];
+                    if (ny < 0 || ny >= H) continue;
+                    int nx = x + Dir.DX[d];
+                    if (nx < 0) nx = W - 1; else if (nx >= W) nx = 0;
+                    int c = w.CellAt[ny * W + nx];
+                    if (c >= 0 && C.TreeId[c] == t && C.Visit[c] != stamp)
+                    { C.Visit[c] = stamp; st[sp++] = c; held++; }
+                }
+            }
+            if (held == Tr.Cells[t]) return;
+
+            // не держатся: отваливаются, энергия сгорает
+            for (int ci = Tr.Head[t]; ci >= 0;)
+            {
+                int next = C.Next[ci];
+                if (C.Visit[ci] != stamp) w.RemoveCell(ci);
+                ci = next;
+            }
+        }
+
+        /// Дерево без единой закреплённой клетки исчезает целиком; его Bud становятся Seed (§10.2, §11.2).
+        static void Dissolve(World w, int t)
+        {
+            var C = w.C; var g = w.Tr.Gen[t];               // после удаления последней клетки Gen обнулится
+            for (int ci = w.Tr.Head[t]; ci >= 0;)
+            {
+                int next = C.Next[ci];
+                int x = C.X[ci], y = C.Y[ci], e = C.Energy[ci];
+                bool bud = C.IsBud[ci] != 0;
+                w.RemoveCell(ci);
+                if (bud) w.SeedFromParent(x, y, e, g);
+                ci = next;
+            }
+        }
+    }
+}

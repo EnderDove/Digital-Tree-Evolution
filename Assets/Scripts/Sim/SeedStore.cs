@@ -1,0 +1,46 @@
+using System;
+
+namespace DigitalTrees.Sim
+{
+    /// §14.2: Seed массивами, растут вдвое при заполнении; индексы стабильны (free-list).
+    /// Moved: номер тика последнего движения (§14.3.1: не больше одного движения за тик).
+    public sealed class SeedStore
+    {
+        public bool[] Alive;
+        public short[] X, Y;
+        public int[] Energy, Life, Moved;
+        public Genome[] Gen;
+        public int High, Count;
+        int[] free; int freeN;
+
+        public SeedStore(int cap)
+        {
+            Alive = new bool[cap]; X = new short[cap]; Y = new short[cap];
+            Energy = new int[cap]; Life = new int[cap]; Moved = new int[cap]; Gen = new Genome[cap];
+            free = new int[64];
+        }
+
+        void Grow()
+        {
+            int n = Alive.Length * 2;
+            Array.Resize(ref Alive, n); Array.Resize(ref X, n); Array.Resize(ref Y, n);
+            Array.Resize(ref Energy, n); Array.Resize(ref Life, n); Array.Resize(ref Moved, n);
+            Array.Resize(ref Gen, n);
+        }
+
+        public int Alloc()
+        {
+            int i;
+            if (freeN > 0) i = free[--freeN];
+            else { if (High == Alive.Length) Grow(); i = High++; }
+            Count++;
+            return i;
+        }
+
+        public void Free(int i)
+        {
+            if (freeN == free.Length) Array.Resize(ref free, freeN * 2);
+            free[freeN++] = i; Count--;
+        }
+    }
+}
