@@ -87,7 +87,8 @@ namespace DigitalTrees.View
             float visW = vp.x / zoom, visH = vp.y / zoom;
             cx = Mathf.Repeat(cx, W);                                 // замыкание по x
             cy = visH >= H + 2f ? H * 0.5f : Mathf.Clamp(cy, -1f + visH * 0.5f, H + 1f - visH * 0.5f);
-            view.uvRect = new Rect((cx - visW * 0.5f) / W, (cy - visH * 0.5f) / H, visW / W, visH / H);
+            int th = H + 2;
+            view.uvRect = new Rect((cx - visW * 0.5f) / W, (cy + 1f - visH * 0.5f) / th, visW / W, visH / th);
 
             if (fitButton != null) fitButton.gameObject.SetActive(hover && !fit);
             UpdateLabel();
@@ -125,7 +126,7 @@ namespace DigitalTrees.View
             if (fx < 0f || fx > 1f || fy < 0f || fy > 1f) return false;
             Rect uv = view.uvRect;
             float u = uv.x + fx * uv.width, v = uv.y + fy * uv.height;
-            y = Mathf.FloorToInt(v * H);
+            y = Mathf.FloorToInt(v * (H + 2)) - 1;
             if (y < 0 || y >= H) return false;
             x = Mathf.FloorToInt(u * W);
             x = ((x % W) + W) % W;

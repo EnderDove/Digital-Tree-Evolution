@@ -20,7 +20,8 @@ namespace DigitalTrees.View
         public bool Dirty { get; private set; }
         public bool HasSelection { get; private set; }
 
-        /// Новая симуляция: пересоздаёт текстуру при смене размера и строит подложку (небо + земля).
+       public int TexHeight { get { return Height + 2; } }
+
         public void Bind(Simulation sim)
         {
             var w = sim.World; var T = w.T;
@@ -28,20 +29,25 @@ namespace DigitalTrees.View
             {
                 if (tex != null) Destroy(tex);
                 Width = w.W; Height = w.H;
-                tex = new Texture2D(Width, Height, TextureFormat.RGBA32, false, false)
+                tex = new Texture2D(Width, Height + 2, TextureFormat.RGBA32, false, false)
                 {
                     name = "DigitalTreesMap",
                     filterMode = FilterMode.Point,
                     wrapModeU = TextureWrapMode.Repeat,
                     wrapModeV = TextureWrapMode.Clamp
                 };
-                buf = new Color32[Width * Height];
-                back = new Color32[Width * Height];
+                buf = new Color32[Width * (Height + 2)];
+                back = new Color32[Width * (Height + 2)];
                 target.texture = tex;
+            }
+            for (int x = 0; x < Width; x++)
+            {
+                back[x] = UiTheme.Ground;                                   // нижняя служебная строка
+                back[(Height + 1) * Width + x] = UiTheme.Empty;             // верхняя служебная строка
             }
             for (int y = 0; y < Height; y++)
                 for (int x = 0; x < Width; x++)
-                    back[y * Width + x] = y < T.Height[x] ? UiTheme.Ground : UiTheme.Empty;
+                    back[(y + 1) * Width + x] = y < T.Height[x] ? UiTheme.Ground : UiTheme.Empty;
             HasSelection = false;
             Dirty = true;
         }
@@ -56,9 +62,9 @@ namespace DigitalTrees.View
             Array.Copy(back, buf, buf.Length);
             Color32 bud = UiTheme.Bud, tree = UiTheme.Tree, seed = UiTheme.Seed;
             for (int i = 0; i < C.High; i++)
-                if (C.Alive[i]) buf[C.Y[i] * W + C.X[i]] = C.IsBud[i] != 0 ? bud : tree;
+                if (C.Alive[i]) buf[(C.Y[i] + 1) * W + C.X[i]] = C.IsBud[i] != 0 ? bud : tree;
             for (int i = 0; i < S.High; i++)
-                if (S.Alive[i]) buf[S.Y[i] * W + S.X[i]] = seed;       // Seed всегда в своей клетке (§11.1)
+                if (S.Alive[i]) buf[(S.Y[i] + 1) * W + S.X[i]] = seed;
             if (HasSelection) DrawMarker();
             tex.SetPixels32(buf);
             tex.Apply(false);
@@ -68,14 +74,14 @@ namespace DigitalTrees.View
         /// Рамка 5×5 вокруг выбранной клетки (замкнута по x).
         void DrawMarker()
         {
-            for (int dy = -2; dy <= 2; dy++)
-                for (int dx = -2; dx <= 2; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
                 {
-                    if (Mathf.Abs(dx) != 2 && Mathf.Abs(dy) != 2) continue;
+                    if (Mathf.Abs(dx) != 1 && Mathf.Abs(dy) != 1) continue;
                     int y = selY + dy;
                     if (y < 0 || y >= Height) continue;
                     int x = ((selX + dx) % Width + Width) % Width;
-                    buf[y * Width + x] = UiTheme.Accent;
+                    buf[(y + 1) * Width + x] = Color32.Lerp(buf[(y + 1) * Width + x], UiTheme.Accent, 0.5f);
                 }
         }
 
