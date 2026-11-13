@@ -12,7 +12,9 @@ namespace DigitalTrees.View
         [SerializeField] GameObject panel;
         [SerializeField] Image background;
         [SerializeField] TMP_Text label;
-        [SerializeField] Button dismiss;      // Button на панели: клик закрывает уведомление
+        [SerializeField] Button dismiss;
+        [SerializeField] Image notificationImage;
+        [SerializeField] Image errorImage;
 
         float hideAt = float.MaxValue;
 
@@ -30,6 +32,10 @@ namespace DigitalTrees.View
             label.SetText(message);
             label.color = error ? UiTheme.Error : UiTheme.Accent;
             background.color = error ? UiTheme.ErrorBg : UiTheme.Button;
+            notificationImage.gameObject.SetActive(!error);
+            errorImage.gameObject.SetActive(error);
+            notificationImage.color = error ? UiTheme.Error : UiTheme.Accent;
+            errorImage.color = error ? UiTheme.Error : UiTheme.Accent;
             panel.SetActive(true);
             hideAt = error ? float.MaxValue : Time.unscaledTime + 3f;
         }

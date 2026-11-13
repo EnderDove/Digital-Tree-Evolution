@@ -18,9 +18,10 @@ namespace DigitalTrees.View
         [SerializeField] GameObject[] pages;             // 3 страницы: Параметры, Статистика, Инспектор
         [SerializeField] Button[] tabButtons;            // 3 кнопки полосы вкладок
         [SerializeField] Image[] tabImages;              // Image этих кнопок (подсветка активной)
-        [SerializeField] TMP_Text[] tabLabels;           // подписи «П», «С», «И»
+        [SerializeField] Image[] tabImagesIcons;           // Image иконок кнопок
         [SerializeField] Button chevronButton;
-        [SerializeField] TMP_Text chevronLabel;
+        [SerializeField] Image chevronRight;
+        [SerializeField] Image chevronLeft;
         [SerializeField] float expandedWidth = 380f, collapsedWidth = 48f;
 
         public int Current { get; private set; }
@@ -69,9 +70,10 @@ namespace DigitalTrees.View
             {
                 bool on = i == Current;
                 tabImages[i].color = on ? UiTheme.Accent : UiTheme.Button;
-                if (i < tabLabels.Length) tabLabels[i].color = on ? UiTheme.Panel : UiTheme.Text;
+                if (i < tabImagesIcons.Length) tabImagesIcons[i].color = on ? UiTheme.Panel : UiTheme.Text;
             }
-            chevronLabel.SetText(Collapsed ? "«" : "»");
+            chevronRight.gameObject.SetActive(!Collapsed);
+            chevronLeft.gameObject.SetActive(Collapsed);
         }
     }
 }

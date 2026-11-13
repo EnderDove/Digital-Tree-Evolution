@@ -16,7 +16,9 @@ namespace DigitalTrees.View
         [SerializeField] Button restartNewButton, restartSameButton, stepButton, playButton;
         [SerializeField] Button fullscreenButton, exitButton;
         [SerializeField] Image playImage;                       // Image кнопки Play: подсветка акцентом в режиме «идёт»
-        [SerializeField] TMP_Text playLabel, tickText, fpsText;
+        [SerializeField] Image playImagePause;
+        [SerializeField] Image playImagePlay;
+        [SerializeField] TMP_Text tickText, fpsText;
         [SerializeField] Slider speedSlider;                    // логарифмическая шкала: значение = log10(TicksPerFrame), 0…4
         [SerializeField] TMP_InputField speedInput;
 
@@ -108,10 +110,18 @@ namespace DigitalTrees.View
             if (paused != lastPaused)
             {
                 lastPaused = paused;
-                playLabel.SetText(paused == 1 ? ">" : "||");
+                if (paused == 1)
+                {
+                    playImagePause.gameObject.SetActive(true);
+                    playImagePlay.gameObject.SetActive(false);
+                }
+                else
+                {
+                    playImagePause.gameObject.SetActive(false);
+                    playImagePlay.gameObject.SetActive(true);
+                }
                 stepButton.interactable = paused == 1;            // недоступен, пока симуляция идёт
                 playImage.color = paused == 1 ? UiTheme.Button : UiTheme.Accent;
-                playLabel.color = paused == 1 ? UiTheme.Text : UiTheme.Panel;
             }
         }
     }
