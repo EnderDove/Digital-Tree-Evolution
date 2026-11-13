@@ -11,8 +11,10 @@ namespace DigitalTrees.View
         const float TickUiPeriod = 1f / 30f, FpsUiPeriod = 0.25f;
 
         [SerializeField] SimRunner runner;
-        [SerializeField] RestartDialog restartDialog;
+         [SerializeField] RestartDialog restartDialog;
+        [SerializeField] ExitDialog exitDialog;
         [SerializeField] Button restartNewButton, restartSameButton, stepButton, playButton;
+        [SerializeField] Button fullscreenButton, exitButton;
         [SerializeField] Image playImage;                       // Image кнопки Play: подсветка акцентом в режиме «идёт»
         [SerializeField] TMP_Text playLabel, tickText, fpsText;
         [SerializeField] Slider speedSlider;                    // логарифмическая шкала: значение = log10(TicksPerFrame), 0…4
@@ -30,6 +32,8 @@ namespace DigitalTrees.View
             restartSameButton.onClick.AddListener(() => restartDialog.Open(false));
             stepButton.onClick.AddListener(runner.StepOnce);
             playButton.onClick.AddListener(runner.TogglePause);
+            fullscreenButton.onClick.AddListener(() => WindowMode.Toggle());
+            exitButton.onClick.AddListener(exitDialog.Open);
 
             speedSlider.minValue = 0f; speedSlider.maxValue = 4f; speedSlider.wholeNumbers = false;
             speedSlider.onValueChanged.AddListener(OnSlider);
@@ -40,6 +44,8 @@ namespace DigitalTrees.View
             TooltipTrigger.Attach(restartSameButton.gameObject, "Перезапуск с тем же зерном (R)");
             TooltipTrigger.Attach(stepButton.gameObject, "Один тик, только на паузе (. или N)");
             TooltipTrigger.Attach(playButton.gameObject, "Пауза / продолжить (Space)");
+            TooltipTrigger.Attach(fullscreenButton.gameObject, WindowMode.Hint);
+            TooltipTrigger.Attach(exitButton.gameObject, "Выход (Esc)");
             TooltipTrigger.Attach(speedSlider.gameObject, "Тиков за кадр (TicksPerFrame), 1–10 000; раздел 14.7");
             TooltipTrigger.Attach(speedInput.gameObject, "Тиков за кадр, точное значение; раздел 14.7");
         }

@@ -24,7 +24,7 @@ namespace DigitalTrees.Sim
         public static bool Run(Func<float, float, float> perlin, out string report)
         {
             var r = new Rep();
-            Light(r); Mutation(r); Mechanics(r);
+            Light(r); Mutation(r); Mechanics(r); Describer(r);
             if (perlin != null) { Tables(r, perlin); Determinism(r, perlin); }
             else r.Sb.AppendLine("  SKIP рельеф и детерминизм: делегат шума не передан");
             report = "SelfTest: " + (r.Fails == 0 ? "ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ" : r.Fails + " ПРОВАЛ(ОВ)") + "\n" + r.Sb;
@@ -200,6 +200,31 @@ namespace DigitalTrees.Sim
                 s.Step();
                 r.Ok(w.C.Energy[a] == 38 && w.C.Energy[b] == 28, "§8 передача вверх: min(2·10, E) = 20 (38 и 28)");
             }
+        }
+
+        // ---------- подсказки генома (UI) ----------
+
+        static void Describer(Rep r)
+        {
+            var p = new SimParams();
+            var d = Inert();
+            d[4] = 4; d[5] = 5;                       // cnd 4: масса дерева > 5·MassFactor
+            d[3] = 3;                                 // L = 3: расти влево с геном 3
+            var sb = new StringBuilder();
+            GenomeDescriber.Describe(sb, d, 0, 4, p);
+            r.Ok(sb.ToString().Contains("5·MassFactor(4) = 20"), "подсказка cnd 4: подстановка эталона");
+            GenomeDescriber.Describe(sb, d, 0, 3, p);
+            string s = sb.ToString();
+            r.Ok(s.Contains("влево") && s.Contains("геном 3"), "подсказка столбца L: рост влево с геном 3");
+            var g = Genome.Random(new Rng(5));
+            bool ok = true;
+            for (int row = -1; row < Genome.Rows && ok; row++)
+                for (int col = -1; col < Genome.Cols; col++)
+                {
+                    GenomeDescriber.Describe(sb, g.D, row, col, p);
+                    if (sb.Length == 0) { ok = false; break; }
+                }
+            r.Ok(ok, "подсказки: все ячейки и заголовки дают непустой текст");
         }
 
         // ---------- §3.3 ----------

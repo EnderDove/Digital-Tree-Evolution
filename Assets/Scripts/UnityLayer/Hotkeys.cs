@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 
 namespace DigitalTrees.View
 {
-    /// §15.11: горячие клавиши (старый Input, KeyCode). Пока фокус в поле ввода, срабатывают только Esc, Tab и Enter.
+    /// §15.11: горячие клавиши (старый Input, KeyCode). Пока фокус в поле ввода, срабатывают только Esc, Tab, Enter и F11.
     /// Фокус запоминается в конце предыдущего кадра: TMP_InputField снимает его по Enter и Esc раньше нашего Update.
     /// В Start отключаются навигационные события EventSystem: иначе Space и Enter «нажимали» бы последнюю кликнутую кнопку.
     public sealed class Hotkeys : MonoBehaviour
@@ -15,6 +15,7 @@ namespace DigitalTrees.View
         [SerializeField] InspectorTab inspector;
         [SerializeField] RestartDialog restartDialog;
         [SerializeField] HelpDialog helpDialog;
+        [SerializeField] ExitDialog exitDialog;
 
         GameObject typing;       // объект сфокусированного поля ввода на конец прошлого кадра или null
 
@@ -36,14 +37,19 @@ namespace DigitalTrees.View
             DialogBase dlg = DialogBase.Current;
             bool inDialog = typing != null && dlg != null && typing.transform.IsChildOf(dlg.transform);
 
-            // Esc: сначала диалог, потом инспектор. Esc в поле вне диалога только отменяет ввод (это делает TMP).
+            // Esc: диалог → инспектор → диалог выхода (одна цепочка else-if: за кадр срабатывает ровно одно действие).
+            // Esc в поле вне диалога только отменяет ввод (это делает TMP); открыть выход можно следующим Esc.
             if (Input.GetKeyDown(KeyCode.Escape) && (typing == null || inDialog))
             {
-                if (!DialogBase.CloseCurrent()) inspector.Close();
+                if (DialogBase.CloseCurrent()) { }
+                else if (inspector.IsOpen) inspector.Close();
+                else exitDialog.Open();
             }
             if (Input.GetKeyDown(KeyCode.Tab)) sidePanel.Toggle();
+            if (Input.GetKeyDown(KeyCode.F11)) WindowMode.Toggle();      // исключение из §15.11: работает и при вводе в поле
             bool enter = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
-            if (enter && dlg != null && (typing == null || inDialog)) dlg.Confirm();
+            // dlg взят до Esc: диалог, только что открытый или закрытый этим кадром, Enter не получит (IsOpen).
+            if (enter && dlg != null && dlg.IsOpen && (typing == null || inDialog)) dlg.Confirm();
 
             if (typing != null) return;                         // §15.11: при вводе остальное не срабатывает
 

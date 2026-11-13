@@ -17,7 +17,14 @@ namespace DigitalTrees.View
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() { current = null; }
 
-        protected virtual void Awake() { window.SetActive(false); }
+        protected virtual void Awake()
+        {
+            // Перетаскивание за Title: компонент добавляется сам (имя дочернего объекта окна должно быть ровно «Title»).
+            Transform title = window.transform.Find("Title");
+            if (title == null) Debug.LogWarning(name + ": у Window нет дочернего объекта «Title», окно не перетаскивается");
+            else if (title.GetComponent<DialogDragHandle>() == null) title.gameObject.AddComponent<DialogDragHandle>();
+            window.SetActive(false);
+        }
 
         /// Вызывается после закрытия: освободить ссылки на данные.
         protected virtual void OnClosed() { }
