@@ -57,7 +57,9 @@ namespace DigitalTrees.Sim
         static int Put(Simulation s, Genome g, int x, int y, bool bud, int e)
         {
             int t = s.World.Tr.Alloc(g, y);
-            return s.World.AddCell(t, 0, bud, e, x, y);
+            int ci = s.World.AddCell(t, 0, bud, e, x, y);
+            s.World.C.BirthTick[ci] = -1;               // клетка «старше» текущего тика: действует в первом Step
+            return ci;
         }
 
         static int FirstSeed(World w)
@@ -199,6 +201,34 @@ namespace DigitalTrees.Sim
                 int b = w.AddCell(t, 0, false, 10, 40, 2);
                 s.Step();
                 r.Ok(w.C.Energy[a] == 38 && w.C.Energy[b] == 28, "§8 передача вверх: min(2·10, E) = 20 (38 и 28)");
+            }
+            { // §11.4: скатывание с дерева только при приземлении, а не каждый тик
+                var s = Mini(); var w = s.World; var g = new Genome(Inert());
+                int a = Put(s, g, 9, 1, false, 1000); int t = w.C.TreeId[a];
+                w.AddCell(t, 0, false, 1000, 10, 1); w.AddCell(t, 0, false, 1000, 11, 1);
+                w.P.TreeRollFactor = 0;
+                int sd = w.AddSeed(10, 2, 100, g);
+                s.Step();                                   // приземление: p = 0, не скатилось
+                w.P.TreeRollFactor = 1;                     // теперь оно просто лежит: проверок быть не должно
+                for (int i = 0; i < 5; i++) s.Step();
+                r.Ok(w.S.Alive[sd] && w.S.X[sd] == 10 && w.S.Y[sd] == 2, "§11.4 лежащее на дереве Seed не катится повторно");
+            }
+            { // §10.3 + новое правило: Bud с E < MinSeedEnergy не даёт Seed
+                var s = Mini(); var w = s.World; var g = new Genome(Inert());
+                w.P.MaxAge = 1;
+                Put(s, g, 20, 2, true, 100);                // после содержания 98 ≥ 40
+                Put(s, g, 40, 2, true, 10);                 // после содержания 8 < 40
+                s.Step();
+                int sd = FirstSeed(w);
+                r.Ok(w.Tr.Count == 0 && w.C.Count == 0 && w.S.Count == 1 && sd >= 0 && w.S.Energy[sd] == 98,
+                    "§10.3 конец жизни: Bud с E < MinSeedEnergy не даёт Seed");
+            }
+            { // §10.2 + новое правило: то же при распаде дерева
+                var s = Mini(); var w = s.World; var g = new Genome(Inert());
+                int a = Put(s, g, 30, 1, false, 0); int t = w.C.TreeId[a];
+                w.AddCell(t, 0, true, 30, 30, 2);           // после содержания 28 < 40
+                s.Step();
+                r.Ok(w.Tr.Count == 0 && w.S.Count == 0 && w.C.Count == 0, "§10.2 распад дерева: Bud с E < MinSeedEnergy не даёт Seed");
             }
         }
 

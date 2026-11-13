@@ -96,8 +96,10 @@ namespace DigitalTrees.Sim
         }
 
         /// §11.2: Seed от родительского генома; с вероятностью MutationChance геном мутирует (проверка на каждый Seed).
+        /// Правило: Bud с E < MinSeedEnergy Seed не создаёт ни при каком способе (команда, конец жизни, распад дерева).
         public void SeedFromParent(int x, int y, int energy, Genome parent)
         {
+            if (energy < P.MinSeedEnergy) return;           // энергия пропадает
             var g = parent;
             if (P.MutationChance > 0 && R.NextDouble() < P.MutationChance)
                 g = parent.Mutate(R, P.MutRowsMin, P.MutRowsMax);

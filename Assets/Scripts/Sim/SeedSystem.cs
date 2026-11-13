@@ -48,8 +48,15 @@ namespace DigitalTrees.Sim
                 return;
             }
             int below = w.CellAt[(y - 1) * W + x];
-            if (below == -1) { w.MoveSeed(si, x, y - 1); S.Moved[si] = tick; return; }
-            RollOnObject(w, si, x, y);                      // лежит над деревом или другим Seed
+            if (below == -1)                                // падает: приземление ещё впереди
+            {
+                w.MoveSeed(si, x, y - 1); S.Moved[si] = tick; S.RestAt[si] = -1;
+                return;
+            }
+            int idx = y * W + x;                            // лежит над деревом или другим Seed
+            if (S.RestAt[si] == idx) return;                // проверка при приземлении здесь уже была (§11.4)
+            S.RestAt[si] = idx;
+            RollOnObject(w, si, x, y);                      // при сдвиге клетка другая → при следующем приземлении снова проверка
         }
 
         /// §11.4, приземление на Ground: p = min(RollMax, RollFactor·|slope|), сдвиг в сторону понижения,
