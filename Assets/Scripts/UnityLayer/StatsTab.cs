@@ -66,6 +66,14 @@ namespace DigitalTrees.View
             Row3("энергия", s.EnergyMin, s.EnergyAvg, s.EnergyMax);
             LineDec("возраст средний", s.AgeAvg);
             LineDec("тики/с", runner.TicksPerSecond);
+            LineDec2("ветер", s.Wind);
+            Line("корневых клеток", s.RootCells);
+            LineDec("дефицит воды, % деревьев", s.ShortageShare * 100.0);
+            LineDec("средняя ширина опоры", s.SupportAvg);
+            Line("облом клеток, всего", s.BrokenCells);
+            Line("облом деревьев, всего", s.BrokenTrees);
+            Line("облом клеток за 100 тиков", s.BrokenRecentCells);
+            Line("облом деревьев за 100 тиков", s.BrokenRecentTrees);
             summary.SetText(sb);
 
             int ma = runner.Sim.P.MaxAge;
@@ -91,6 +99,12 @@ namespace DigitalTrees.View
         void LineDec(string label, double v)
         {
             cell.Clear(); Dec1(cell, v);
+            Pair(label);
+        }
+
+        void LineDec2(string label, double v)
+        {
+            cell.Clear(); Dec2(cell, v);
             Pair(label);
         }
 
@@ -123,6 +137,13 @@ namespace DigitalTrees.View
             long t = (long)Math.Round(v * 10.0);
             if (t < 0) { b.Append('-'); t = -t; }
             NumFmt.Group(b, t / 10).Append('.').Append((char)('0' + (int)(t % 10)));
+        }
+
+        static void Dec2(StringBuilder b, double v)
+        {
+            long t = (long)Math.Round(v * 100.0);
+            if (t < 0) { b.Append('-'); t = -t; }
+            NumFmt.Group(b, t / 100).Append('.').Append((char)('0' + (int)(t / 10 % 10))).Append((char)('0' + (int)(t % 10)));
         }
     }
 }

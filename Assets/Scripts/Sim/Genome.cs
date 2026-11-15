@@ -2,28 +2,32 @@ using System;
 
 namespace DigitalTrees.Sim
 {
-    /// §6, §14.2: неизменяемый геном, byte[128]. Строка r занимает байты 8r..8r+7:
-    /// dirs[0..3], cond, condParam, cmd, cmdParam.
+    /// §6, §14.2: неизменяемый геном, byte[160]. Строка r занимает байты 10r..10r+9:
+    /// dirs[0..3], cond, condParam, cmd, cmdParam, to, rate.
     public sealed class Genome
     {
-        public const int Rows = 16, Cols = 8, Size = 128;
-        /// Максимум для каждого из 8 полей строки (§6.1).
-        public static readonly int[] FieldMax = { 31, 31, 31, 31, 63, 63, 31, 63 };
+        public const int Rows = 16, Cols = 10, Size = 160;
+        public const int ToCol = 8, RateCol = 9;
+        /// Максимум для каждого из 10 полей строки.
+        public static readonly int[] FieldMax = { 31, 31, 31, 31, 63, 63, 31, 63, 15, 63 };
+        /// to (0–15) → маска направлений (бит d = направление d: 0 вверх, 1 вправо, 2 вниз, 3 влево).
+        /// 0 никому; 1–4 одному; 5–10 двум; 11–14 трём; 15 всем четырём.
+        public static readonly int[] ToMask = { 0, 1, 2, 4, 8, 3, 5, 9, 6, 10, 12, 7, 11, 13, 14, 15 };
 
         public readonly byte[] D;
 
         /// Принимает владение массивом (не менять снаружи).
         public Genome(byte[] data) { D = data; }
 
-        /// §12.2: каждое из 128 чисел равномерно в диапазоне своего поля.
+        /// §12.2: каждое из Size чисел равномерно в диапазоне своего поля.
         public static Genome Random(Rng r)
         {
             var d = new byte[Size];
-            for (int i = 0; i < Size; i++) d[i] = (byte)r.NextInt(FieldMax[i & 7] + 1);
+            for (int i = 0; i < Size; i++) d[i] = (byte)r.NextInt(FieldMax[i % Cols] + 1);
             return new Genome(d);
         }
 
-        /// §12.1: k из [kMin..kMax] различных строк, в каждой одно из 8 полей заменяется равномерным значением.
+        /// §12.1: k из [kMin..kMax] различных строк, в каждой одно из полей заменяется равномерным значением.
         public Genome Mutate(Rng r, int kMin, int kMax)
         {
             var d = (byte[])D.Clone();

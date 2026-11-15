@@ -6,7 +6,7 @@ namespace DigitalTrees.Sim
 {
     /// Самопроверка логики без Unity. Unity-слой вызывает Run при Play и пишет report в Console.
     /// perlin можно передать null: тогда тесты рельефа и детерминизма пропускаются.
-    public static class SelfTest
+    public static partial class SelfTest
     {
         sealed class Rep
         {
@@ -24,7 +24,7 @@ namespace DigitalTrees.Sim
         public static bool Run(Func<float, float, float> perlin, out string report)
         {
             var r = new Rep();
-            Light(r); Mutation(r); Mechanics(r); Describer(r);
+            Light(r); Mutation(r); Mechanics(r); Describer(r); Env(r);
             if (perlin != null) { Tables(r, perlin); Determinism(r, perlin); }
             else r.Sb.AppendLine("  SKIP рельеф и детерминизм: делегат шума не передан");
             report = "SelfTest: " + (r.Fails == 0 ? "ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ" : r.Fails + " ПРОВАЛ(ОВ)") + "\n" + r.Sb;
@@ -37,7 +37,7 @@ namespace DigitalTrees.Sim
         static byte[] Inert()
         {
             var d = new byte[Genome.Size];
-            for (int i = 0; i < Genome.Rows; i++) { d[i * 8] = 16; d[i * 8 + 1] = 16; d[i * 8 + 2] = 16; d[i * 8 + 3] = 16; d[i * 8 + 6] = 27; }
+            for (int i = 0; i < Genome.Rows; i++) { int b = i * Genome.Cols; d[b] = 16; d[b + 1] = 16; d[b + 2] = 16; d[b + 3] = 16; d[b + 6] = 27; }
             return d;
         }
 
@@ -50,8 +50,7 @@ namespace DigitalTrees.Sim
 
         static Simulation Mini()
         {
-            var p = new SimParams { MutationChance = 0, SeedLifeMin = 600, SeedLifeMax = 600 };
-            return new Simulation(p, Terrain.Flat(64, 32, 1, 63), false);     // Ground только y = 0; на y < 8 свет даёт 0
+            return Cfg(Terrain.Flat(64, 32, 1, 63), null);   // Ground только y = 0; ветер, вода, устойчивость выключены; Upkeep = 2
         }
 
         static int Put(Simulation s, Genome g, int x, int y, bool bud, int e)
@@ -118,9 +117,9 @@ namespace DigitalTrees.Sim
                     bool diff = false;
                     for (int f = 0; f < Genome.Cols; f++)
                     {
-                        int v = m.D[row * 8 + f];
+                        int v = m.D[row * Genome.Cols + f];
                         if (v > Genome.FieldMax[f]) okRange = false;
-                        if (v != copy[row * 8 + f]) diff = true;
+                        if (v != copy[row * Genome.Cols + f]) diff = true;
                     }
                     if (diff) rows++;
                 }
@@ -151,8 +150,8 @@ namespace DigitalTrees.Sim
             }
             { // n = 0 и «не хватает энергии»
                 var s = Mini(); var w = s.World;
-                var g1 = new Genome(Row0(Inert(), 16, 16, 16, 16, 44, 0, 27, 0));
-                var g2 = new Genome(Row0(Inert(), 15, 16, 16, 16, 44, 0, 27, 0));
+                var g1 = new Genome(Row0(Inert(), 16, 16, 16, 16, 59, 0, 27, 0));
+                var g2 = new Genome(Row0(Inert(), 15, 16, 16, 16, 59, 0, 27, 0));
                 int a = Put(s, g1, 10, 1, true, 50), b = Put(s, g2, 20, 1, true, 5);
                 s.Step();
                 r.Ok(w.C.IsBud[a] == 0 && w.C.Energy[a] == 48, "§5.1 n = 0: клетка становится Tree и ничего не платит");
@@ -308,7 +307,7 @@ namespace DigitalTrees.Sim
         static ulong Hash(World w)
         {
             ulong h = 14695981039346656037UL;
-            h = Mix(h, (ulong)w.Tick);
+            h = Mix(h, (ulong)BitConverter.DoubleToInt64Bits(w.Wind));
             var C = w.C; var S = w.S;
             for (int i = 0; i < C.High; i++)
             {
@@ -337,12 +336,14 @@ namespace DigitalTrees.Sim
                 cells++;
                 int x = C.X[i], y = C.Y[i], t = C.TreeId[i];
                 if (w.CellAt[y * W + x] != i) return "CellAt не совпадает с клеткой " + i;
-                if (y < w.T.Height[x]) return "клетка " + i + " внутри Ground";
+                bool root = y < w.T.Height[x];
+                if ((C.IsRoot[i] != 0) != root) return "IsRoot ≠ (y < height[x]) у клетки " + i;
+                if ((C.Anch[i] != 0) != ConnectivitySystem.Anchored(w, x, y)) return "Anch неверен у клетки " + i;
                 if (C.Energy[i] < 0) return "отрицательная энергия у клетки " + i;
                 if (!Tr.Alive[t]) return "клетка " + i + " мёртвого дерева";
                 int pos = C.PosInRow[i];
                 if (pos >= C.RowCount[y] || C.Rows[y][pos] != i) return "список строки не совпадает у клетки " + i;
-                col[x]++;
+                if (!root) col[x]++;                      // ColCount считает только надземные клетки
             }
             if (cells != C.Count) return "счётчик клеток " + C.Count + " ≠ " + cells;
             for (int y = 0; y < w.H; y++) rowSum += C.RowCount[y];

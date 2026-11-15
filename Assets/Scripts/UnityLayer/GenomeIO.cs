@@ -8,10 +8,10 @@ using UnityEngine;
 
 namespace DigitalTrees.View
 {
-    /// §15.10: SavedGenoms/<имя>.json в Application.persistentDataPath. Схема 1.
+    /// §15.10: SavedGenoms/<имя>.json в Application.persistentDataPath. Схема 2 (10 столбцов / 160 байт).
     public static class GenomeIO
     {
-        public const int SchemaVersion = 1, MaxName = 64;
+        public const int SchemaVersion = 2, MaxName = 64;
 
         /// Необязательное поле source: только для удобства различения.
         [Serializable]
@@ -102,7 +102,7 @@ namespace DigitalTrees.View
             return TryParse(json, out g, out meta, out error);
         }
 
-        /// Разбор и проверка: схема, ровно 128 чисел, каждое в диапазоне своего поля (§6.1).
+        /// Разбор и проверка: схема, ровно Genome.Size чисел, каждое в диапазоне своего поля (§6.1).
         public static bool TryParse(string json, out Genome g, out GenomeFile meta, out string error)
         {
             g = null; meta = null; error = null;
@@ -111,14 +111,14 @@ namespace DigitalTrees.View
             catch (Exception e) { error = "Некорректный JSON: " + e.Message; return false; }
             if (f == null) { error = "Пустой файл"; return false; }
             if (f.schema != SchemaVersion) { error = "Схема " + f.schema + " не поддерживается (нужна " + SchemaVersion + ")"; return false; }
-            if (f.genome == null || f.genome.Length != Genome.Size) { error = "Поле genome: нужно ровно 128 чисел"; return false; }
+            if (f.genome == null || f.genome.Length != Genome.Size) { error = "Поле genome: нужно ровно " + Genome.Size.ToString() + " чисел"; return false; }
             var d = new byte[Genome.Size];
             for (int i = 0; i < Genome.Size; i++)
             {
-                int v = f.genome[i], max = Genome.FieldMax[i & 7];
+                int v = f.genome[i], max = Genome.FieldMax[i % Genome.Cols];
                 if (v < 0 || v > max)
                 {
-                    error = "genome[" + i + "] = " + v + ": допустимо 0.." + max + " (строка " + (i >> 3) + ", поле " + (i & 7) + ")";
+                    error = "genome[" + i + "] = " + v + ": допустимо 0.." + max + " (строка " + (i / Genome.Cols) + ", поле " + (i % Genome.Cols) + ")";
                     return false;
                 }
                 d[i] = (byte)v;

@@ -24,7 +24,8 @@ namespace DigitalTrees.Sim
         /// Принимает владение p. Для тестов: autoSeed = false даёт пустой мир.
         public Simulation(SimParams p, Terrain t, bool autoSeed)
         {
-            World = new World(p, t, p.RngSeed);
+            World = new World(p, t, p.RngSeed);             // таблицы воды строятся в конструкторе World
+            World.InitWind();                               // §16.1: до стартового посева
             if (autoSeed) SeedInitial();
         }
 
@@ -33,6 +34,7 @@ namespace DigitalTrees.Sim
         {
             for (int i = 0; i < LiveFields.Length; i++)
                 LiveFields[i].SetValue(World.P, LiveFields[i].GetValue(src));
+            World.RebuildWaterTables();
         }
 
         static FieldInfo[] BuildLiveFields()
@@ -50,13 +52,24 @@ namespace DigitalTrees.Sim
         {
             var w = World;
             w.C.ShrinkRowBounds();
+            w.RollBrokenWindow();
             long t0 = Profile ? Stopwatch.GetTimestamp() : 0;
-            LightSystem.ComputeLight(w);        Mark(0, ref t0);   // 1 Свет
-            EnergySystem.Accrue(w);             Mark(1, ref t0);   // 2 Энергия
+            w.StepWind();                                                   // 0 Ветер (в профиль фазы 1)
+            LightSystem.ComputeLight(w);                                    // 1a Свет
+            WaterSystem.Apply(w);               Mark(0, ref t0);            // 1b–1c Вода
+            EnergySystem.Accrue(w);                                         // 2 Энергия
+            TransferSystem.Apply(w);            Mark(1, ref t0);            // 2b Передача по геному
             EnergySystem.Starve(w);             Mark(2, ref t0);   // 3 Голодная смерть
             ConnectivitySystem.Process(w);      Mark(3, ref t0);   // 4 Связность
             LifeSystem.Age(w);                  Mark(4, ref t0);   // 5 Старение
-            LifeSystem.Stats(w);                Mark(5, ref t0);   // 6 Статистики
+            LifeSystem.Stats(w);                                            // 6a Статистики и устойчивость
+            if (w.P.StabilityEnabled)
+            {
+                StabilitySystem.Break(w);                                   // 6b Облом
+                ConnectivitySystem.Process(w);                              // 6c Связность затронутых деревьев
+                StabilitySystem.Recompute(w);                               // 6d Пересчёт их статистик
+            }
+            Mark(5, ref t0);
             SeedSystem.Step(w);                 Mark(6, ref t0);   // 7 Seed
             GenomeSystem.Step(w);                                  // 8 Геномы
             ConnectivitySystem.Process(w);      Mark(7, ref t0);   //   и связность после смертей и отделений
@@ -108,10 +121,10 @@ namespace DigitalTrees.Sim
             index = -1;
             var w = World;
             if (x < 0 || x >= w.W || y < 0 || y >= w.H) return CellKind.Ground;
-            if (y < w.T.Height[x]) return CellKind.Ground;
             int c = w.CellAt[y * w.W + x];
+            if (c >= 0) { index = c; return w.C.IsBud[c] != 0 ? CellKind.Bud : CellKind.Tree; }   // в том числе корень в рельефе
+            if (y < w.T.Height[x]) return CellKind.Ground;
             if (c == -1) return CellKind.Empty;
-            if (c >= 0) { index = c; return w.C.IsBud[c] != 0 ? CellKind.Bud : CellKind.Tree; }
             index = -2 - c;
             return CellKind.Seed;
         }

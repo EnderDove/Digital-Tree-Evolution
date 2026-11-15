@@ -16,7 +16,7 @@ namespace DigitalTrees.View
     /// генома или параметров. Формат строки (LineChars) должен совпадать с Show().
     public sealed class GenomeTableView : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
-        const int LineChars = 35;           // маркер 1 + номер 2 + 8 полей по 4
+        const int LineChars = 43;           // маркер 1 + номер 2 + 8 полей по 4
         const float TipDelay = 0.35f;
 
         [SerializeField] TMP_Text text;
@@ -40,7 +40,7 @@ namespace DigitalTrees.View
             cur = d; cellKey = -1; tip = null;                  // подсказку пересобрать
             sb.Clear();
             sb.Append("<mspace=").Append(charWidthEm.ToString("0.###", CultureInfo.InvariantCulture)).Append("em>");
-            sb.Append("<color=").Append(UiTheme.HexDim).Append(">  g   U   R   D   L cnd par cmd par</color>\n");
+            sb.Append("<color=").Append(UiTheme.HexDim).Append(">  g   U   R   D   L cnd par cmd par  to rat</color>\n");
             for (int r = 0; r < Genome.Rows; r++)
             {
                 bool act = r == activeRow;

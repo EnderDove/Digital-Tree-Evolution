@@ -18,7 +18,7 @@ namespace DigitalTrees.Sim
         }
 
         /// Соседняя клетка того же дерева в направлении d или −1.
-        static int OwnNeighbor(World w, int ci, int d)
+        internal static int OwnNeighbor(World w, int ci, int d)
         {
             int y = w.C.Y[ci] + Dir.DY[d];
             if (y < 0 || y >= w.H) return -1;
@@ -50,7 +50,7 @@ namespace DigitalTrees.Sim
         static void Detach(World w, int ci)
         {
             var C = w.C;
-            if (C.IsBud[ci] == 0 || C.Energy[ci] < w.P.MinSeedEnergy) return;
+            if (C.IsBud[ci] == 0 || C.IsRoot[ci] != 0 || C.Energy[ci] < w.P.MinSeedEnergy) return;   // §17.3
             int x = C.X[ci], y = C.Y[ci], e = C.Energy[ci];
             var g = w.Tr.Gen[C.TreeId[ci]];                 // до RemoveCell: последняя клетка освободит дерево
             w.RemoveCell(ci);

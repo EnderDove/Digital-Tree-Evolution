@@ -113,7 +113,8 @@ namespace DigitalTrees.View
                 genomeActions.SetActive(own);
                 copyButton.gameObject.SetActive(kind != CellKind.Seed);
                 emptyActions.SetActive(kind == CellKind.Empty);
-                kindDot.color = Dot(kind);
+                bool rootCell = (kind == CellKind.Tree || kind == CellKind.Bud) && C.IsRoot[idx] != 0;
+                kindDot.color = rootCell ? (kind == CellKind.Bud ? UiTheme.Rootlet : UiTheme.Root) : Dot(kind);
                 if (kind == CellKind.Empty) ResetEmpty();
             }
 
@@ -126,10 +127,11 @@ namespace DigitalTrees.View
                 {
                     int t = C.TreeId[idx];
                     g = Tr.Gen[t]; row = C.Gene[idx]; bud = kind == CellKind.Bud;
+                    bool root = C.IsRoot[idx] != 0;
                     curTreeId = t; curGene = row;
                     int h = sy - Tr.Y0[t] + 1;
-                    tsb.Append(bud ? "Bud #" : "Tree #").Append(t).Append(" · (").Append(sx).Append(", ").Append(sy)
-                       .Append(") · ген ").Append(row);
+                    tsb.Append(root ? (bud ? "Rootlet #" : "Root #") : (bud ? "Bud #" : "Tree #")).Append(t)
+                       .Append(" · (").Append(sx).Append(", ").Append(sy).Append(") · ген ").Append(row);
                     isb.Append("E = "); NumFmt.Group(isb, C.Energy[idx]);
                     isb.Append("   income = ").Append(C.Income[idx]).Append("   h = ").Append(h);
                     if (C.Sleep[idx] > 0) isb.Append("   сон ").Append((int)C.Sleep[idx]);
@@ -137,6 +139,13 @@ namespace DigitalTrees.View
                     NumFmt.Group(isb, Tr.Mass[t]);
                     isb.Append("\nвысота дерева ").Append(Tr.Height[t]).Append("   энергия дерева ");
                     NumFmt.Group(isb, Tr.Energy[t]);
+                    isb.Append("\nвода Supply / Demand = ").Append(Tr.Supply[t]).Append(" / ").Append(Tr.Demand[t]);
+                    if (w.P.StabilityEnabled && Tr.SupMax[t] >= Tr.SupMin[t])
+                    {
+                        isb.Append("\nопора [").Append(Tr.SupMin[t]).Append(", ").Append(Tr.SupMax[t]).Append("]   CoM "); Dec2(isb, Tr.Com[t]);
+                        isb.Append("   CoMw "); Dec2(isb, Tr.Com[t] + StabilitySystem.WindShift(w, t));
+                        isb.Append("   запас "); Dec2(isb, Tr.Margin[t]);
+                    }
                     break;
                 }
                 case CellKind.Seed:
@@ -176,6 +185,13 @@ namespace DigitalTrees.View
                 case CellKind.Ground: return UiTheme.Ground;
                 default: return UiTheme.TextDim;
             }
+        }
+
+        static void Dec2(StringBuilder b, double v)
+        {
+            long t = (long)System.Math.Round(v * 100.0);
+            if (t < 0) { b.Append('-'); t = -t; }
+            NumFmt.Group(b, t / 100).Append('.').Append((char)('0' + (int)(t / 10 % 10))).Append((char)('0' + (int)(t % 10)));
         }
 
         // ---------- Tree / Bud / Seed: сохранить, скопировать ----------

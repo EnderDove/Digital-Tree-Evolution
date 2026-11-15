@@ -17,7 +17,7 @@ namespace DigitalTrees.Sim
                 if (ny < 0 || ny >= H) continue;
                 int nx = x + Dir.DX[d];
                 if (nx < 0) nx = W - 1; else if (nx >= W) nx = 0;
-                if (ny < T.Height[nx] || w.CellAt[ny * W + nx] >= 0) continue;
+                if (w.CellAt[ny * W + nx] >= 0) continue;
                 mask |= 1 << d; n++;
             }
             if (n == 0) { C.IsBud[ci] = 0; return; }      // n = 0: Tree, ничего не платит

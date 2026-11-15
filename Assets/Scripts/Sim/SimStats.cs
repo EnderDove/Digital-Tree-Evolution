@@ -13,6 +13,10 @@ namespace DigitalTrees.Sim
         public double MassAvg, HeightAvg, EnergyAvg, AgeAvg;
         public readonly int[] AgeHist = new int[AgeBins];
         public readonly double[] PhaseShare = new double[8];   // доли времени фаз 1–8 (нужен Simulation.Profile = true)
+        public double Wind, ShortageShare, SupportAvg;          // ветер, доля деревьев с Demand > Supply, средняя ширина опоры
+        public int RootCells, BrokenRecentCells, BrokenRecentTrees;
+        public long BrokenCells, BrokenTrees;                   // облом за прогон; Recent: за последние 100 тиков
+        public long GiveDeaths;
 
         public void Update(Simulation s)
         {
@@ -21,7 +25,8 @@ namespace DigitalTrees.Sim
             Trees = Tr.Count; Seeds = w.S.Count; Cells = w.C.Count;
             Array.Clear(AgeHist, 0, AgeBins);
             int n = 0, maxAge = Math.Max(1, w.P.MaxAge);
-            long ms = 0, hs = 0, es = 0, ags = 0;
+            long ms = 0, hs = 0, es = 0, ags = 0, supSum = 0;
+            int shortN = 0, supN = 0;
             MassMin = HeightMin = int.MaxValue; MassMax = HeightMax = int.MinValue;
             EnergyMin = long.MaxValue; EnergyMax = long.MinValue;
             for (int t = 0; t < Tr.High; t++)
@@ -30,6 +35,8 @@ namespace DigitalTrees.Sim
                 n++;
                 int m = Tr.Mass[t], h = Tr.Height[t]; long e = Tr.Energy[t];
                 ms += m; hs += h; es += e; ags += Tr.Age[t];
+                if (Tr.Demand[t] > Tr.Supply[t]) shortN++;
+                if (Tr.SupMax[t] >= Tr.SupMin[t]) { supSum += Tr.SupMax[t] - Tr.SupMin[t] + 1; supN++; }
                 if (m < MassMin) MassMin = m; if (m > MassMax) MassMax = m;
                 if (h < HeightMin) HeightMin = h; if (h > HeightMax) HeightMax = h;
                 if (e < EnergyMin) EnergyMin = e; if (e > EnergyMax) EnergyMax = e;
@@ -42,6 +49,15 @@ namespace DigitalTrees.Sim
                 MassAvg = HeightAvg = EnergyAvg = AgeAvg = 0;
             }
             else { MassAvg = (double)ms / n; HeightAvg = (double)hs / n; EnergyAvg = (double)es / n; AgeAvg = (double)ags / n; }
+
+            ShortageShare = n > 0 ? (double)shortN / n : 0;
+            SupportAvg = supN > 0 ? (double)supSum / supN : 0;
+            Wind = w.Wind; BrokenCells = w.BrokenCells; BrokenTrees = w.BrokenTrees;
+            GiveDeaths = w.GiveDeaths;
+            BrokenRecentCells = w.BrokenRecentC; BrokenRecentTrees = w.BrokenRecentT;
+            int roots = 0;
+            for (int i = 0; i < w.C.High; i++) if (w.C.Alive[i] && w.C.IsRoot[i] != 0) roots++;
+            RootCells = roots;
 
             long tot = 0;
             for (int i = 0; i < 8; i++) tot += s.PhaseTicks[i];

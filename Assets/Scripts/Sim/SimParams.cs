@@ -19,12 +19,13 @@ namespace DigitalTrees.Sim
     public sealed class SimParams
     {
         const string Wd = "Мир (П)", Li = "Свет и содержание (Л)", Gr = "Рост и жизнь (Л)",
-            Cm = "Условия и команды (Л)", Sd = "Seed (Л)", Mu = "Мутации (Л)", Sp = "Скорость (Л)";
+            Cm = "Условия и команды (Л)", Sd = "Seed (Л)", Mu = "Мутации (Л)", Sp = "Скорость (Л)",
+            Wa = "Вода и корни (Л)", Wi = "Ветер (Л)", St = "Устойчивость (Л)";
 
         [Param(Wd, false, 64, 4096, "§2")] public int Width = 1024;
         [Param(Wd, false, 32, 2048, "§2")] public int Height = 256;
-        [Param(Wd, false, 1, 2000, "§3.2")] public int TerrainMin = 10;
-        [Param(Wd, false, 1, 2000, "§3.2")] public int TerrainMax = 30;
+        [Param(Wd, false, 1, 2000, "§3.2")] public int TerrainMin = 40;
+        [Param(Wd, false, 1, 2000, "§3.2")] public int TerrainMax = 80;
         [Param(Wd, false, 10, 4096, "§3.2")] public int TerrainWavelength = 150;
         [Param(Wd, false, int.MinValue, int.MaxValue, "§3.2")] public int TerrainSeed = 12345;
         [Param(Wd, false, 1, 255, "§3.3")] public int SensorMax = 63;
@@ -38,7 +39,7 @@ namespace DigitalTrees.Sim
 
         [Param(Li, true, 1, 1000, "§4.2")] public int LightMax = 3;
         [Param(Li, true, 1, 1000, "§4.1")] public int LevelStep = 8;
-        [Param(Li, true, 0, 10000, "§4.4")] public int Upkeep = 2;
+        [Param(Li, true, 0, 10000, "§4.4")] public int Upkeep = 4;
 
         [Param(Gr, true, 1, 10000, "§5.1")] public int GrowCost = 12;
         [Param(Gr, true, 0, 10000, "§5.2")] public int SproutStartEnergy = 4;
@@ -63,6 +64,25 @@ namespace DigitalTrees.Sim
 
         [Param(Sp, true, 1, 10000, "§14.7")] public int TicksPerFrame = 1;
         [Param(Sp, true, 1, 1000, "§14.7")] public int RenderEveryNFrames = 1;
+
+        [Param(Wa, true, 0, 1, "§17.6")] public bool WaterEnabled = true;
+        [Param(Wa, true, 0, 1000, "§17.4")] public int WaterIncome = 10;
+        [Param(Wa, true, 0, 2047, "§17.4")] public int WaterPeakY = 30;
+        [Param(Wa, true, 1, 1000, "§17.4")] public int WaterSigma = 12;
+        [Param(Wa, true, 1, 100, "§17.6")] public int WaterUse = 1;
+        [Param(Wa, true, 0, 1, "§17.5")] public double RootCrowdFactor = 0.5;
+
+        [Param(Wi, true, 0, 1, "§16.1")] public bool WindEnabled = true;
+        [Param(Wi, true, 1, 100000, "§16.2")] public int WindTravelMin = 100;
+        [Param(Wi, true, 1, 100000, "§16.2")] public int WindTravelMax = 500;
+        [Param(Wi, true, 0, 1, "§16.5")] public double WindForceOnObject = 0.1;
+
+        [Param(St, true, 0, 1, "§18")] public bool StabilityEnabled = true;
+        [Param(St, true, 0, 1, "§18.5")] public bool InvertStability = false;
+        [Param(St, true, 0, 100, "§18.4")] public double StabilityMultiplier = 1.5;
+        [Param(St, true, 1, 100, "§18.5")] public int StabilityTolerance = 1;
+        [Param(St, true, 0, 100, "§18.3")] public double WindStabilityFactor = 2.0;
+        [Param(St, true, 1, 1000, "§18.3")] public int WindHeightRef = 10;
 
         public SimParams Clone() { return (SimParams)MemberwiseClone(); }
     }

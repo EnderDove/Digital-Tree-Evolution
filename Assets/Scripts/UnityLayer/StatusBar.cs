@@ -1,3 +1,4 @@
+using System;
 using System.Text;
 using TMPro;
 using UnityEngine;
@@ -52,8 +53,23 @@ namespace DigitalTrees.View
                 NumFmt.Group(sb, sim.Extinctions).Append(Sep).Append("деревьев ");
                 NumFmt.Group(sb, sim.World.Tr.Count).Append(" / Seed ");
                 NumFmt.Group(sb, sim.World.S.Count);
+                sb.Append(Sep);
+                AppendWind(sb, sim.P.WindEnabled, sim.World.Wind);
             }
             text.SetText(sb);
+        }
+
+        const string ArrowL = "←", ArrowR = "→";
+
+        /// «ветер +0,35 →»: знак, два знака после запятой, стрелка по знаку.
+        static void AppendWind(StringBuilder b, bool enabled, double w)
+        {
+            if (!enabled) { b.Append("ветер выкл"); return; }
+            int v = (int)Math.Round(w * 100.0, MidpointRounding.AwayFromZero);
+            int a = v < 0 ? -v : v;
+            b.Append("ветер ").Append(v < 0 ? '-' : '+').Append((char)('0' + a / 100)).Append(',')
+             .Append((char)('0' + a / 10 % 10)).Append((char)('0' + a % 10)).Append(' ')
+             .Append(v < 0 ? ArrowL : v > 0 ? ArrowR : "·");
         }
 
         /// §15.9: цветной квадрат 10×10 и подпись для каждого типа клетки.
@@ -63,6 +79,7 @@ namespace DigitalTrees.View
             AddLegend("земля", UiTheme.Ground);
             AddLegend("почка", UiTheme.Bud);
             AddLegend("ствол", UiTheme.Tree);
+            AddLegend("корень", UiTheme.Root);
             AddLegend("семя", UiTheme.Seed);
         }
 

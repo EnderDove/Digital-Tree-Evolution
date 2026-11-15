@@ -19,6 +19,17 @@ namespace DigitalTrees.Sim
         public long EndedTrees;
         public bool NoDirty;                        // true: RemoveCell не помечает дерево на проверку связности
         public int[] DirtyList = new int[256], Stack = new int[1024], Scratch = new int[1024], SeedOrder = new int[1024];
+        public double Wind, WindTarget, WindStep;       // §16.1: Wind ∈ [−1, 1], плюс = вправо
+        public int WindTicksLeft;
+        public int[] WaterRate, WaterRateCrowded, WaterQ;   // §17.4; WaterQ = round(63·rate/WaterIncome) для условий 47–49
+        public long BrokenCells, BrokenTrees;           // §18.5, за прогон
+        public readonly int[] BrokenRingC = new int[100], BrokenRingT = new int[100];   // DEVIATION: окно 100 тиков (§24)
+        public int BrokenRecentC, BrokenRecentT;
+        public int[] Affected = new int[64];            // деревья с обломом в этом тике (для пересчёта 6d)
+        public int AffectedN;
+        public int[] XferDelta = new int[1024], XferDying = new int[256];   // фаза 2b
+        public readonly int[] XferNb = new int[4];
+        public long GiveDeaths;                                             // смерти от передачи, за прогон
         readonly int[] d4 = new int[4];
 
         public World(SimParams p, Terrain t, long rngSeed)
@@ -28,18 +39,24 @@ namespace DigitalTrees.Sim
             for (int i = 0; i < CellAt.Length; i++) CellAt[i] = -1;
             ColCount = new int[W]; SeedStart = new int[H + 1]; SeedFill = new int[H];
             C = new CellStore(H, 1 << 14); Tr = new TreeStore(1 << 12); S = new SeedStore(1 << 12);
+            WaterRate = new int[H]; WaterRateCrowded = new int[H]; WaterQ = new int[H];
+            RebuildWaterTables();
         }
 
         // ---------- клетки ----------
-
-        /// §5.2: клетка занимает место в сетке сразу; действует со следующего тика (BirthTick).
         public int AddCell(int tree, int gene, bool bud, int energy, int x, int y)
         {
             int ci = C.Alloc();
             C.TreeId[ci] = tree; C.Gene[ci] = (byte)gene; C.IsBud[ci] = (byte)(bud ? 1 : 0);
             C.Energy[ci] = energy; C.Sleep[ci] = 0; C.X[ci] = (short)x; C.Y[ci] = (short)y;
             C.Alive[ci] = true; C.Income[ci] = 0; C.BirthTick[ci] = Tick;
-            CellAt[y * W + x] = ci; C.RowAdd(ci, y); ColCount[x]++;
+            bool root = y < T.Height[x];                                            // §17.1: рельеф статичен
+            C.IsRoot[ci] = (byte)(root ? 1 : 0);
+            C.Anch[ci] = (byte)(ConnectivitySystem.Anchored(this, x, y) ? 1 : 0);   // §18.1
+            C.Full[ci] = 0;
+            CellAt[y * W + x] = ci; C.RowAdd(ci, y);
+            if (!root) ColCount[x]++;                                               // §22 (4.2): только надземные
+            if (Tr.X0[tree] < 0) Tr.X0[tree] = x;                                   // DEVIATION: первая клетка дерева задаёт X0 (Germinate передаёт то же x)
             int h = Tr.Head[tree];
             C.Prev[ci] = -1; C.Next[ci] = h;
             if (h >= 0) C.Prev[h] = ci;
@@ -47,12 +64,11 @@ namespace DigitalTrees.Sim
             return ci;
         }
 
-        /// §10.1: клетка исчезает из сетки сразу; энергия пропадает (если нужно, её раздаёт вызывающий).
-        /// Дерево без клеток удаляется. Иначе дерево помечается на проверку связности (§10.2).
         public void RemoveCell(int ci)
         {
             int x = C.X[ci], y = C.Y[ci], t = C.TreeId[ci];
-            CellAt[y * W + x] = -1; C.RowRemove(ci, y); ColCount[x]--;
+            CellAt[y * W + x] = -1; C.RowRemove(ci, y);
+            if (C.IsRoot[ci] == 0) ColCount[x]--;
             int p = C.Prev[ci], n = C.Next[ci];
             if (p >= 0) C.Next[p] = n; else Tr.Head[t] = n;
             if (n >= 0) C.Prev[n] = p;
@@ -67,6 +83,65 @@ namespace DigitalTrees.Sim
             Tr.Dirty[t] = true;
             if (DirtyN == DirtyList.Length) Array.Resize(ref DirtyList, DirtyN * 2);
             DirtyList[DirtyN++] = t;
+        }
+
+         // ---------- вода (§17.4) ----------
+
+        /// Таблицы по y = 0…H−1. Вызывается из конструктора и из Simulation.ApplyLive.
+        public void RebuildWaterTables()
+        {
+            double wi = P.WaterIncome, sg = Math.Max(1, P.WaterSigma), pk = P.WaterPeakY, cf = P.RootCrowdFactor;
+            for (int y = 0; y < H; y++)
+            {
+                double f = wi * Math.Exp(-(y - pk) * (y - pk) / (2.0 * sg * sg));
+                WaterRate[y] = (int)Math.Round(f, MidpointRounding.AwayFromZero);
+                WaterRateCrowded[y] = (int)Math.Round(f * cf, MidpointRounding.AwayFromZero);
+                WaterQ[y] = wi > 0 ? (int)Math.Round(63.0 * f / wi, MidpointRounding.AwayFromZero) : 0;   // 0 при WaterIncome = 0
+            }
+        }
+
+        // ---------- ветер (§16) ----------
+
+        /// §16.1: начальное значение по правилам цели; расходует R только при включённом ветре.
+        public void InitWind()
+        {
+            WindStep = 0; WindTicksLeft = 0;
+            Wind = P.WindEnabled ? R.NextDouble() + R.NextDouble() - 1.0 : 0.0;
+        }
+
+        /// §16.2: шаг 0 тика.
+        public void StepWind()
+        {
+            if (!P.WindEnabled) { Wind = 0; WindStep = 0; WindTicksLeft = 0; return; }
+            if (WindTicksLeft == 0) PickWindTarget();
+            Wind += WindStep;
+            if (--WindTicksLeft == 0) Wind = WindTarget;
+        }
+
+        public void PickWindTarget()
+        {
+            WindTarget = R.NextDouble() + R.NextDouble() - 1.0;
+            int a = Math.Max(1, Math.Min(P.WindTravelMin, P.WindTravelMax)), b = Math.Max(1, Math.Max(P.WindTravelMin, P.WindTravelMax));
+            int t = R.Range(a, b);
+            WindStep = (WindTarget - Wind) / t; WindTicksLeft = t;
+        }
+
+        // ---------- облом (§18.5): счётчики и окно 100 тиков ----------
+
+        public void RollBrokenWindow()
+        {
+            int s = Tick % 100;
+            BrokenRecentC -= BrokenRingC[s]; BrokenRecentT -= BrokenRingT[s];
+            BrokenRingC[s] = 0; BrokenRingT[s] = 0;
+        }
+
+        public void AddBroken(int cells, int tree)
+        {
+            int s = Tick % 100;
+            BrokenCells += cells; BrokenTrees++;
+            BrokenRingC[s] += cells; BrokenRingT[s]++; BrokenRecentC += cells; BrokenRecentT++;
+            if (AffectedN == Affected.Length) Array.Resize(ref Affected, AffectedN * 2);
+            Affected[AffectedN++] = tree;
         }
 
         // ---------- Seed ----------

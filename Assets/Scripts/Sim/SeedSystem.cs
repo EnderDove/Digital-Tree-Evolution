@@ -41,22 +41,41 @@ namespace DigitalTrees.Sim
             if (--S.Life[si] <= 0) { w.RemoveSeed(si); return; }
 
             int x = S.X[si], y = S.Y[si];
-            if (y <= w.T.Height[x])                         // под ним Ground (§11.3)
+            if (y <= w.T.Height[x])                         // под ним Ground (§11.3); ветер здесь не действует (§16.4)
             {
                 if (RollGround(w, si, x, y)) return;
                 Germinate(w, si, x, y);
                 return;
             }
             int below = w.CellAt[(y - 1) * W + x];
-            if (below == -1)                                // падает: приземление ещё впереди
+            if (below == -1)                                // падает; ветер добавляется к падению (§16.4)
             {
+                if (w.Wind != 0.0 && w.R.NextDouble() < Math.Abs(w.Wind) && WindMove(w, si, x, y)) return;
                 w.MoveSeed(si, x, y - 1); S.Moved[si] = tick; S.RestAt[si] = -1;
                 return;
             }
             int idx = y * W + x;                            // лежит над деревом или другим Seed
-            if (S.RestAt[si] == idx) return;                // проверка при приземлении здесь уже была (§11.4)
-            S.RestAt[si] = idx;
-            RollOnObject(w, si, x, y);                      // при сдвиге клетка другая → при следующем приземлении снова проверка
+            if (S.RestAt[si] != idx)                        // проверка при приземлении (§11.4): один раз
+            {
+                S.RestAt[si] = idx;
+                RollOnObject(w, si, x, y);
+                if (S.Moved[si] == tick) return;            // сдвинулось при приземлении: одно движение за тик
+            }
+            // §16.5: каждый тик, пока лежит
+            if (w.Wind != 0.0 && w.R.NextDouble() < Math.Abs(w.Wind) * w.P.WindForceOnObject) WindMove(w, si, x, y);
+        }
+
+        /// §16.4 пп. 2–3: сдвиг по ветру в свободную (nx, y), затем падение в (nx, y−1), если она свободна.
+        /// Путь Г-образный: диагонального прохода между касающимися клетками нет.
+        static bool WindMove(World w, int si, int x, int y)
+        {
+            int W = w.W;
+            int nx = w.Wind > 0 ? (x == W - 1 ? 0 : x + 1) : (x == 0 ? W - 1 : x - 1);
+            if (y < w.T.Height[nx] || w.CellAt[y * W + nx] != -1) return false;     // Ground, дерево или Seed
+            int ny = (y > w.T.Height[nx] && w.CellAt[(y - 1) * W + nx] == -1) ? y - 1 : y;
+            w.MoveSeed(si, nx, ny);
+            w.S.Moved[si] = w.Tick; w.S.RestAt[si] = -1;
+            return true;
         }
 
         /// §11.4, приземление на Ground: p = min(RollMax, RollFactor·|slope|), сдвиг в сторону понижения,
@@ -92,7 +111,7 @@ namespace DigitalTrees.Sim
         {
             int e = w.S.Energy[si]; var g = w.S.Gen[si];
             w.RemoveSeed(si);
-            int t = w.Tr.Alloc(g, y);
+            int t = w.Tr.Alloc(g, y, x);
             w.AddCell(t, 0, true, e, x, y);
             w.Tr.Mass[t] = 1; w.Tr.Height[t] = 1; w.Tr.Energy[t] = e;
         }

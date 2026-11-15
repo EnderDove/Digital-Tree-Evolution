@@ -19,7 +19,8 @@ namespace DigitalTrees.Sim
                     int ci = cellAt[y * W + x];
                     if (ci >= 0)                            // клетка дерева (Bud или Tree)
                     {
-                        C.Income[ci] = (y / step) * (L > 0 ? L : 0);
+                        C.Income[ci] = (y / step) * (L > 0 ? L : 0);   // потенциальный приход (до воды, §17.6)
+                        C.Full[ci] = (byte)(L == lmax ? 1 : 0);        // полный свет
                         L--; remaining--;
                     }
                     else if (L < lmax) L++;                 // Empty и Seed: Seed не затеняет (§11.1)

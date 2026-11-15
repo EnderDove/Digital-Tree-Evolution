@@ -38,10 +38,12 @@ namespace DigitalTrees.Sim
                 case 5: CondParamCell(sb, d[b + 4], d[b + 5], p); break;
                 case 6: CmdCell(sb, d, row, p); break;
                 case 7: CmdParamCell(sb, d[b + 6], d[b + 7], p); break;
+                case 8: ToCell(sb, d, row); break;
+                case 9: RateCell(sb, d, row); break;
                 default: return;
             }
-            sb.Append("\n\n<color=").Append(Dim).Append('>');
             Summary(sb, d, row, p);
+            TransferLine(sb, d, row);
             sb.Append("</color>");
         }
 
@@ -61,10 +63,10 @@ namespace DigitalTrees.Sim
                       .Append("·n (n — число разрешённых направлений), росток стартует с ").Append(p.SproutStartEnergy).Append(" энергии.");
                     break;
                 case 4:
-                    sb.Append("<b>cnd — номер условия (0–63)</b>\n0: условия нет (всегда истинно). 1–18: статистики клетки и дерева. 19–27: расстояние до Ground. 28–43: состояние соседа. 44–63: зарезервированы (всегда ложны).\nИстинно: выполняется команда cmd. Ложно: Bud растёт по dirs этой строки, Tree ничего не делает.");
+                    sb.Append("<b>cnd — номер условия (0–63)</b>\n0: условия нет (всегда истинно). 1–18: статистики клетки и дерева. 19–27: расстояние до Ground. 28–43: состояние соседа. 44–58: ветер, вода в грунте, перекос, запас устойчивости, положение клетки относительно центра масс. 59–63: зарезервированы (всегда ложны).\nИстинно: выполняется команда cmd. Ложно: Bud растёт по dirs этой строки, Tree ничего не делает.");
                     break;
                 case 5:
-                    sb.Append("<b>par — параметр условия (0–63)</b>\nЭталон для сравнения в условии cnd. Для условий 0, 17, 18 и 28–63 не используется.");
+                    sb.Append("<b>par — параметр условия (0–63)</b>\nЭталон для сравнения в условии cnd. Для условий 0, 17, 18 и 28–43 не используется.");
                     break;
                 case 6:
                     sb.Append("<b>cmd — команда (0–31)</b>\nВыполняется, когда условие строки истинно (в этот тик клетка больше ничего не делает и не растёт).\n0–15: расти по строке N. 16–19: передать энергию вверх / вправо / вниз / влево. 20: спячка. 21: отбросить Seed. 22: умереть. 23–26: забрать энергию сверху / справа / снизу / слева. 27–31: нет действия.");
@@ -72,6 +74,12 @@ namespace DigitalTrees.Sim
                 case 7:
                     sb.Append("<b>par — параметр команды (0–63)</b>\nПередача: до TransferFactor·par = ").Append(p.TransferFactor).Append("·par. Забор: до PullFactor·par = ")
                       .Append(p.PullFactor).Append("·par. Спячка: число тиков. «Умереть»: доля энергии par/63. Для команд 0–15, 21 и 27–31 не используется.");
+                    break;
+                case 8:
+                    sb.Append("<b>to — кому передавать энергию (0–15)</b>\n0: никому. 1–4: одному соседу (вверх, вправо, вниз, влево). 5–10: двум (вверх+вправо, вверх+вниз, вверх+влево, вправо+вниз, вправо+влево, вниз+влево). 11–14: трём (без левого, без нижнего, без правого, без верхнего). 15: всем четырём.\nПередача идёт каждый тик, не командой, и только своим клеткам.");
+                    break;
+                case 9:
+                    sb.Append("<b>rate — сколько отдавать за тик (0–63)</b>\nВся сумма за тик, а не на одного соседа: делится поровну между существующими своими соседями в выбранных направлениях (по floor(rate/k)), остаток остаётся у клетки. Если энергии не хватает на всю долю, клетка отдаёт всё, что есть, и умирает.");
                     break;
             }
         }
@@ -104,7 +112,7 @@ namespace DigitalTrees.Sim
                 sb.Append("\nУсловия нет: всегда истинно. Строка всегда выполняет команду cmd, dirs этой строки для роста не используются (только если на строку ссылается «расти по строке N» из другой).");
                 return;
             }
-            if (c > 43)
+            if (c > 58)
             {
                 sb.Append("\nЗарезервировано: условие всегда ложно, поэтому Bud растёт по dirs этой строки, а Tree ничего не делает.");
                 return;
@@ -112,6 +120,8 @@ namespace DigitalTrees.Sim
             sb.Append("\nУсловие: "); CondExpr(sb, c, cp, p); sb.Append('.');
             if ((c >= 4 && c <= 9) || (c >= 13 && c <= 16))
                 sb.Append("\nМасса, высота и энергия дерева — снимок на начало фазы геномов (пересчитывается раз за тик).");
+            if (c >= 50 && c <= 58)
+                sb.Append("\nCoM, перекос и запас — снимок фазы 6 (ветер учтён: сдвиг ∝ высоте дерева).");
             if (!UsesParam(c)) sb.Append("\ncondParam для этого условия не используется.");
             sb.Append("\nИстинно: выполняется команда cmd. Ложно: Bud растёт по dirs этой строки, Tree ничего не делает.");
         }
@@ -120,7 +130,7 @@ namespace DigitalTrees.Sim
         {
             sb.Append("<b>condParam = ").Append(cp).Append("</b>\n");
             if (c == 0) { sb.Append("Не используется: условия нет."); return; }
-            if (c > 43) { sb.Append("Не используется: условие зарезервировано (всегда ложно)."); return; }
+            if (c > 58) { sb.Append("Не используется: условие зарезервировано (всегда ложно)."); return; }
             if (c <= 15)
             {
                 switch ((c - 1) / 3)
@@ -137,7 +147,13 @@ namespace DigitalTrees.Sim
             if (c == 17) { sb.Append("Не используется: income сравнивается с Upkeep (").Append(p.Upkeep).Append(")."); return; }
             if (c == 18) { sb.Append("Не используется: income сравнивается с нулём."); return; }
             if (c <= 27) { sb.Append("Порог расстояния: ").Append(cp).Append(" клеток. 0 — Ground вплотную; значение не больше SensorMax = ").Append(p.SensorMax).Append('.'); return; }
-            sb.Append("Не используется: проверяется состояние соседа.");
+            if (c <= 43) { sb.Append("Не используется: проверяется состояние соседа."); return; }
+            switch ((c - 44) / 3)
+            {
+                case 0: sb.Append("Эталон ветра: (condParam − 31)/31 = ").Append(Num((cp - 31) / 31.0, "0.##")).Append(". Сравнивается round(31·WindForce) с condParam − 31."); break;
+                case 1: sb.Append("Эталон добавки воды: ").Append(cp).Append("/63 от WaterIncome (").Append(p.WaterIncome).Append("); 0 даёт 0, 63 даёт WaterIncome. Сравнивается round(63·вода/WaterIncome) в строке клетки."); break;
+                default: sb.Append("Эталон: (condParam − 31)/2 = ").Append(Num((cp - 31) / 2.0, "0.#")).Append(" клеток (шаг 0,5)."); break;
+            }
         }
 
         static void CmdCell(StringBuilder sb, byte[] d, int row, SimParams p)
@@ -203,7 +219,7 @@ namespace DigitalTrees.Sim
         static void CondExpr(StringBuilder sb, int c, int p0, SimParams p)
         {
             if (c == 0) { sb.Append("нет условия (всегда истинно)"); return; }
-            if (c > 43) { sb.Append("зарезервировано (всегда ложно)"); return; }
+            if (c > 58) { sb.Append("зарезервировано (всегда ложно)"); return; }
             if (c <= 15)
             {
                 string op = Op[(c - 1) % 3];
@@ -225,8 +241,8 @@ namespace DigitalTrees.Sim
                 sb.Append("расстояние до Ground ").Append(SensorDir[(c - 19) / 3]).Append(' ').Append(Op[(c - 19) % 3]).Append(' ').Append(p0).Append(" клеток");
                 return;
             }
-            int q = c - 28;
-            sb.Append("сосед ").Append(DirFrom[q >> 2]).Append(" — ").Append(State[q & 3]);
+            if (c <= 43) { int q = c - 28; sb.Append("сосед ").Append(DirFrom[q >> 2]).Append(" — ").Append(State[q & 3]); return; }
+            SensorExpr(sb, c, p0, p);
         }
 
         static void CmdName(StringBuilder sb, int c)
@@ -272,7 +288,61 @@ namespace DigitalTrees.Sim
             return n;
         }
 
-        /// Условия, где condParam участвует (§7.4–7.5): 1–16 и 19–27.
-        static bool UsesParam(int c) { return (c >= 1 && c <= 16) || (c >= 19 && c <= 27); }
+        static void MaskText(StringBuilder sb, int mask)
+        {
+            bool any = false;
+            for (int i = 0; i < 4; i++)
+                if (((mask >> i) & 1) != 0) { if (any) sb.Append(", "); sb.Append(DirWord[i]); any = true; }
+        }
+
+        static void ToCell(StringBuilder sb, byte[] d, int row)
+        {
+            int b = row * Genome.Cols, v = d[b + Genome.ToCol], m = Genome.ToMask[v], rate = d[b + Genome.RateCol];
+            sb.Append("<b>to = ").Append(v);
+            if (m == 0) { sb.Append(": энергия никому не передаётся</b>\nПередача отключена, rate не используется."); return; }
+            sb.Append(": передавать (");
+            MaskText(sb, m);
+            sb.Append(")</b>\nКаждый тик (фаза 2b) клетка отдаёт rate = ").Append(rate)
+              .Append(" энергии поровну своим существующим соседям в этих направлениях. Если соседа нет, его доля достаётся остальным; если соседей нет совсем, ничего не происходит.");
+        }
+
+        static void RateCell(StringBuilder sb, byte[] d, int row)
+        {
+            int b = row * Genome.Cols, m = Genome.ToMask[d[b + Genome.ToCol]], rate = d[b + Genome.RateCol];
+            sb.Append("<b>rate = ").Append(rate).Append("</b>\n");
+            if (m == 0) { sb.Append("Не используется: to = 0, передача отключена."); return; }
+            sb.Append("Отдаётся за тик всего: при 1 соседе ").Append(rate).Append(", при 2 по ").Append(rate / 2)
+              .Append(", при 3 по ").Append(rate / 3).Append(", при 4 по ").Append(rate / 4)
+              .Append(" (остаток у клетки). Если энергии меньше этой суммы, клетка отдаёт всё, что есть, и умирает.");
+        }
+
+        static void TransferLine(StringBuilder sb, byte[] d, int row)
+        {
+            int b = row * Genome.Cols, m = Genome.ToMask[d[b + Genome.ToCol]], rate = d[b + Genome.RateCol];
+            sb.Append("\nПередача: ");
+            if (m == 0 || rate == 0) { sb.Append("нет."); return; }
+            sb.Append("каждый тик ").Append(rate).Append(" поровну соседям (");
+            MaskText(sb, m);
+            sb.Append(").");
+        }
+
+        static string Num(double v, string f) { return v.ToString(f, CultureInfo.InvariantCulture); }
+
+        static void SensorExpr(StringBuilder sb, int c, int p0, SimParams p)
+        {
+            string op = Op[(c - 44) % 3];
+            switch ((c - 44) / 3)
+            {
+                case 0: sb.Append("ветер WindForce ").Append(op).Append(' ').Append(Num((p0 - 31) / 31.0, "0.##")); break;
+                case 1: sb.Append("добавка воды в строке клетки ").Append(op).Append(' ').Append(Num(p0 / 63.0 * p.WaterIncome, "0.##"))
+                          .Append(" (").Append(p0).Append("/63·WaterIncome(").Append(p.WaterIncome).Append("))"); break;
+                case 2: sb.Append("перекос lean ").Append(op).Append(' ').Append(Num((p0 - 31) / 2.0, "0.#")).Append(" клеток (плюс = вправо)"); break;
+                case 3: sb.Append("запас устойчивости margin ").Append(op).Append(' ').Append(Num((p0 - 31) / 2.0, "0.#")).Append(" клеток (минус = дерево неустойчиво)"); break;
+                default: sb.Append("положение клетки относительно центра масс ").Append(op).Append(' ').Append(Num((p0 - 31) / 2.0, "0.#")).Append(" клеток (плюс = правее)"); break;
+            }
+        }
+
+        /// Условия, где condParam участвует (§7.4–7.5, §19): 1–16, 19–27 и 44–58.
+        static bool UsesParam(int c) { return (c >= 1 && c <= 16) || (c >= 19 && c <= 27) || (c >= 44 && c <= 58); }
     }
 }

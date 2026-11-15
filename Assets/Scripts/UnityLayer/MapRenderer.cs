@@ -47,7 +47,10 @@ namespace DigitalTrees.View
             }
             for (int y = 0; y < Height; y++)
                 for (int x = 0; x < Width; x++)
+                {
                     back[(y + 1) * Width + x] = y < T.Height[x] ? UiTheme.Ground : UiTheme.Empty;
+                    // back[(y + 1) * Width + x] = Color32.Lerp(back[(y + 1) * Width + x], new Color32(0, 0, 255, 255), w.WaterRate[y] / (float) w.P.WaterIncome); // визуализация воды для тестов
+                }
             HasSelection = false;
             Dirty = true;
         }
@@ -61,8 +64,13 @@ namespace DigitalTrees.View
             int W = Width;
             Array.Copy(back, buf, buf.Length);
             Color32 bud = UiTheme.Bud, tree = UiTheme.Tree, seed = UiTheme.Seed;
+            Color32 rbud = UiTheme.Rootlet, root = UiTheme.Root;
             for (int i = 0; i < C.High; i++)
-                if (C.Alive[i]) buf[(C.Y[i] + 1) * W + C.X[i]] = C.IsBud[i] != 0 ? bud : tree;
+            {
+                if (!C.Alive[i]) continue;
+                bool isRoot = C.IsRoot[i] != 0;
+                buf[(C.Y[i] + 1) * W + C.X[i]] = C.IsBud[i] != 0 ? (isRoot ? rbud : bud) : (isRoot ? root : tree);
+            }
             for (int i = 0; i < S.High; i++)
                 if (S.Alive[i]) buf[(S.Y[i] + 1) * W + S.X[i]] = seed;
             if (HasSelection) DrawMarker();
@@ -71,7 +79,7 @@ namespace DigitalTrees.View
             Dirty = false;
         }
 
-        /// Рамка 5×5 вокруг выбранной клетки (замкнута по x).
+        /// Рамка 3×3 вокруг выбранной клетки (замкнута по x).
         void DrawMarker()
         {
             for (int dy = -1; dy <= 1; dy++)

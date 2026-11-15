@@ -9,6 +9,7 @@ namespace DigitalTrees.Sim
         /// Граница мира сама клетку не закрепляет: сосед вне карты не считается Ground.
         public static bool Anchored(World w, int x, int y)
         {
+            if (y < w.T.Height[x]) return true;             // §18.1: сама внутри рельефа (корень)
             for (int d = 0; d < 4; d++)
             {
                 int ny = y + Dir.DY[d];
@@ -44,7 +45,7 @@ namespace DigitalTrees.Sim
             int stamp = ++w.VisitStamp, sp = 0;
 
             for (int ci = Tr.Head[t]; ci >= 0; ci = C.Next[ci])
-                if (Anchored(w, C.X[ci], C.Y[ci])) { C.Visit[ci] = stamp; st[sp++] = ci; }
+                if (C.Anch[ci] != 0) { C.Visit[ci] = stamp; st[sp++] = ci; }
             if (sp == 0) { Dissolve(w, t); return; }
 
             int held = sp;
@@ -81,7 +82,7 @@ namespace DigitalTrees.Sim
             {
                 int next = C.Next[ci];
                 int x = C.X[ci], y = C.Y[ci], e = C.Energy[ci];
-                bool bud = C.IsBud[ci] != 0;
+                bool bud = C.IsBud[ci] != 0 && C.IsRoot[ci] == 0;
                 w.RemoveCell(ci);
                 if (bud) w.SeedFromParent(x, y, e, g);
                 ci = next;
