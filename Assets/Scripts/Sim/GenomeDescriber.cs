@@ -3,8 +3,8 @@ using System.Text;
 
 namespace DigitalTrees.Sim
 {
-    /// Тексты подсказок по таблице генома (§6, §7, §8, §15.7). Чистый C#, без UnityEngine.
-    /// Источник формул: Conditions.cs (условия), Commands.cs (команды), Growth.cs (рост), значения берутся из SimParams.
+    /// Тексты подсказок по таблице генома (§12–§15). Чистый C#, без UnityEngine.
+    /// Источник формул: Conditions.cs (условия, таблицы KindOf/OpOf), Commands.cs (команды), Growth.cs (рост), значения берутся из SimParams.
     /// DEVIATION: в тексте разметка TMP (<b>, <color>), потому что подсказка показывается в TMP_Text.
     public static class GenomeDescriber
     {
@@ -13,14 +13,14 @@ namespace DigitalTrees.Sim
         static readonly string[] DirWord = { "вверх", "вправо", "вниз", "влево" };
         static readonly string[] DirStep = { "y+1", "x+1", "y−1", "x−1" };
         static readonly string[] DirFrom = { "сверху", "справа", "снизу", "слева" };
-        static readonly string[] Op = { ">", "<", "=" };
+        static readonly string[] Op = { ">", "<", "=", "" };
         static readonly string[] SensorDir = { "вниз", "влево", "вправо" };
         static readonly string[] State =
         {
-            "Empty (воздух или Seed)", "своя клетка дерева", "чужая клетка дерева", "Ground (выше верхней строки тоже Ground)"
+            "Empty или Seed", "своя клетка дерева", "чужая клетка дерева", "Ground (выше верхней строки тоже Ground)"
         };
 
-        /// row = −1: заголовок столбца. col: −1 номер строки (g), 0–3 dirs (U R D L), 4 cnd, 5 condParam, 6 cmd, 7 cmdParam.
+        /// row = −1: заголовок столбца. col: −1 номер строки (g), 0–3 dirs (U R D L), 4 cnd, 5 condParam, 6 cmd, 7 cmdParam, 8 to, 9 rate.
         /// Результат пишется в sb (предварительно очищается).
         public static void Describe(StringBuilder sb, byte[] d, int row, int col, SimParams p)
         {
@@ -63,10 +63,10 @@ namespace DigitalTrees.Sim
                       .Append("·n (n — число разрешённых направлений), росток стартует с ").Append(p.SproutStartEnergy).Append(" энергии.");
                     break;
                 case 4:
-                    sb.Append("<b>cnd — номер условия (0–63)</b>\n0: условия нет (всегда истинно). 1–18: статистики клетки и дерева. 19–27: расстояние до Ground. 28–43: состояние соседа. 44–58: ветер, вода в грунте, перекос, запас устойчивости, положение клетки относительно центра масс. 59–63: зарезервированы (всегда ложны).\nИстинно: выполняется команда cmd. Ложно: Bud растёт по dirs этой строки, Tree ничего не делает.");
+                    sb.Append("<b>cnd — номер условия (0–63)</b>\n0: условия нет (всегда истинно). 1–3: высота клетки. 4–12: масса, высота, остаток жизни и энергия дерева. 13–21: энергия и приход света клетки, освещённость, тип клетки (ствол, подземная), случайный бросок. 22–27: расстояние до Ground. 28–43: состояние соседа. 44–53: ветер, перекос, положение относительно центра масс, запас устойчивости, вода в грунте. 54–55: водный баланс дерева. 56–57: число своих соседей. 58–63: зарезервированы (всегда ложны).\nИстинно: выполняется команда cmd. Ложно: Bud растёт по dirs этой строки, Tree ничего не делает.");
                     break;
                 case 5:
-                    sb.Append("<b>par — параметр условия (0–63)</b>\nЭталон для сравнения в условии cnd. Для условий 0, 17, 18 и 28–43 не используется.");
+                    sb.Append("<b>par — параметр условия (0–63)</b>\nЭталон для сравнения в условии cnd. Для условий 0, 17–20 и 28–43 не используется.");
                     break;
                 case 6:
                     sb.Append("<b>cmd — команда (0–31)</b>\nВыполняется, когда условие строки истинно (в этот тик клетка больше ничего не делает и не растёт).\n0–15: расти по строке N. 16–19: передать энергию вверх / вправо / вниз / влево. 20: спячка. 21: отбросить Seed. 22: умереть. 23–26: забрать энергию сверху / справа / снизу / слева. 27–31: нет действия.");
@@ -112,17 +112,38 @@ namespace DigitalTrees.Sim
                 sb.Append("\nУсловия нет: всегда истинно. Строка всегда выполняет команду cmd, dirs этой строки для роста не используются (только если на строку ссылается «расти по строке N» из другой).");
                 return;
             }
-            if (c > 58)
+            var k = Conditions.KindOf(c);
+            if (k == CondKind.Reserved)
             {
                 sb.Append("\nЗарезервировано: условие всегда ложно, поэтому Bud растёт по dirs этой строки, а Tree ничего не делает.");
                 return;
             }
             sb.Append("\nУсловие: "); CondExpr(sb, c, cp, p); sb.Append('.');
-            if ((c >= 4 && c <= 9) || (c >= 13 && c <= 16))
-                sb.Append("\nМасса, высота и энергия дерева — снимок на начало фазы геномов (пересчитывается раз за тик).");
-            if (c >= 50 && c <= 58)
-                sb.Append("\nCoM, перекос и запас — снимок фазы 6 (ветер учтён: сдвиг ∝ высоте дерева).");
-            if (!UsesParam(c)) sb.Append("\ncondParam для этого условия не используется.");
+            switch (k)
+            {
+                case CondKind.Mass: case CondKind.Height: case CondKind.PlantEnergy: case CondKind.HeightGap:
+                    sb.Append("\nМасса, высота и энергия дерева — снимок фазы 6 (пересчитывается раз за тик).");
+                    break;
+                case CondKind.CellEnergy:
+                    sb.Append("\nЭнергия самой клетки на момент её хода: команды клеток, ходивших раньше в этом тике, уже учтены.");
+                    break;
+                case CondKind.Income:
+                    sb.Append("\nПриход света клетки в этом тике, уже уменьшенный нехваткой воды.");
+                    break;
+                case CondKind.IsTree:
+                    sb.Append("\nСтвол при истинном условии выполняет команду, а почка растёт по dirs: одна строка ведёт себя по-разному у ствола и у почки.");
+                    break;
+                case CondKind.Random:
+                    sb.Append("\nБросок из общего ГСЧ мира: при том же RngSeed результат воспроизводится.");
+                    break;
+                case CondKind.Lean: case CondKind.DxCom: case CondKind.Margin:
+                    sb.Append("\nCoM, перекос и запас — снимок фазы 6 (ветер учтён: сдвиг ∝ высоте дерева).");
+                    break;
+                case CondKind.WaterBalance:
+                    sb.Append("\nSupply и Demand — баланс воды текущего тика (фаза 1). При выключенной воде оба равны 0.");
+                    break;
+            }
+            if (!UsesParam(k)) sb.Append("\ncondParam для этого условия не используется.");
             sb.Append("\nИстинно: выполняется команда cmd. Ложно: Bud растёт по dirs этой строки, Tree ничего не делает.");
         }
 
@@ -130,29 +151,31 @@ namespace DigitalTrees.Sim
         {
             sb.Append("<b>condParam = ").Append(cp).Append("</b>\n");
             if (c == 0) { sb.Append("Не используется: условия нет."); return; }
-            if (c > 58) { sb.Append("Не используется: условие зарезервировано (всегда ложно)."); return; }
-            if (c <= 15)
+            var k = Conditions.KindOf(c);
+            switch (k)
             {
-                switch ((c - 1) / 3)
-                {
-                    case 0: sb.Append("Порог высоты клетки h: сравнение идёт с ").Append(cp).Append('.'); break;
-                    case 1: sb.Append("Эталон массы = condParam·MassFactor = ").Append(cp).Append('·').Append(p.MassFactor).Append(" = ").Append((long)cp * p.MassFactor).Append(" клеток."); break;
-                    case 2: sb.Append("Порог высоты дерева: сравнение идёт с ").Append(cp).Append('.'); break;
-                    case 3: sb.Append("Эталон остатка жизни = condParam·LifeFactor = ").Append(cp).Append('·').Append(p.LifeFactor).Append(" = ").Append((long)cp * p.LifeFactor).Append(" тиков (MaxAge = ").Append(p.MaxAge).Append(")."); break;
-                    default: sb.Append("Эталон энергии дерева = condParam·EnergyFactor = ").Append(cp).Append('·').Append(p.EnergyFactor).Append(" = ").Append((long)cp * p.EnergyFactor).Append('.'); break;
-                }
-                return;
-            }
-            if (c == 16) { sb.Append("Насколько клетка должна быть ниже верхушки дерева: условие истинно, если высота дерева − ").Append(cp).Append(" больше h клетки."); return; }
-            if (c == 17) { sb.Append("Не используется: income сравнивается с Upkeep (").Append(p.Upkeep).Append(")."); return; }
-            if (c == 18) { sb.Append("Не используется: income сравнивается с нулём."); return; }
-            if (c <= 27) { sb.Append("Порог расстояния: ").Append(cp).Append(" клеток. 0 — Ground вплотную; значение не больше SensorMax = ").Append(p.SensorMax).Append('.'); return; }
-            if (c <= 43) { sb.Append("Не используется: проверяется состояние соседа."); return; }
-            switch ((c - 44) / 3)
-            {
-                case 0: sb.Append("Эталон ветра: (condParam − 31)/31 = ").Append(Num((cp - 31) / 31.0, "0.##")).Append(". Сравнивается round(31·WindForce) с condParam − 31."); break;
-                case 1: sb.Append("Эталон добавки воды: ").Append(cp).Append("/63 от WaterIncome (").Append(p.WaterIncome).Append("); 0 даёт 0, 63 даёт WaterIncome. Сравнивается round(63·вода/WaterIncome) в строке клетки."); break;
-                default: sb.Append("Эталон: (condParam − 31)/2 = ").Append(Num((cp - 31) / 2.0, "0.#")).Append(" клеток (шаг 0,5)."); break;
+                case CondKind.Reserved: sb.Append("Не используется: условие зарезервировано (всегда ложно)."); break;
+                case CondKind.CellH: sb.Append("Порог высоты клетки h: сравнение идёт с ").Append(cp).Append('.'); break;
+                case CondKind.Mass: sb.Append("Эталон массы = condParam·MassFactor = ").Append(cp).Append('·').Append(p.MassFactor).Append(" = ").Append((long)cp * p.MassFactor).Append(" клеток."); break;
+                case CondKind.Height: sb.Append("Порог высоты дерева: сравнение идёт с ").Append(cp).Append('.'); break;
+                case CondKind.Life: sb.Append("Эталон остатка жизни = condParam·LifeFactor = ").Append(cp).Append('·').Append(p.LifeFactor).Append(" = ").Append((long)cp * p.LifeFactor).Append(" тиков (MaxAge = ").Append(p.MaxAge).Append(")."); break;
+                case CondKind.PlantEnergy: sb.Append("Эталон энергии дерева = condParam·EnergyFactor = ").Append(cp).Append('·').Append(p.EnergyFactor).Append(" = ").Append((long)cp * p.EnergyFactor).Append('.'); break;
+                case CondKind.HeightGap: sb.Append("Насколько клетка должна быть ниже верхушки дерева: условие истинно, если высота дерева − ").Append(cp).Append(" больше h клетки."); break;
+                case CondKind.CellEnergy: sb.Append("Эталон энергии клетки = condParam·CellEnergyFactor = ").Append(cp).Append('·').Append(p.CellEnergyFactor).Append(" = ").Append((long)cp * p.CellEnergyFactor).Append('.'); break;
+                case CondKind.Income: sb.Append("Порог прихода света клетки: сравнение идёт с ").Append(cp).Append(" (приход уже уменьшен нехваткой воды)."); break;
+                case CondKind.IncomeUpkeep: sb.Append("Не используется: income сравнивается с Upkeep (").Append(p.Upkeep).Append(")."); break;
+                case CondKind.Lit: sb.Append("Не используется: проверяется флаг «полный свет» клетки."); break;
+                case CondKind.IsTree: sb.Append("Не используется: проверяется тип клетки."); break;
+                case CondKind.Underground: sb.Append("Не используется: проверяется положение клетки."); break;
+                case CondKind.Random: sb.Append("Вероятность истины = condParam/64 = ").Append(Num(cp * 100.0 / 64, "0.#")).Append("%."); break;
+                case CondKind.DistDown: case CondKind.DistLeft: case CondKind.DistRight:
+                    sb.Append("Порог расстояния: ").Append(cp).Append(" клеток. 0 — Ground вплотную; значение не больше SensorMax = ").Append(p.SensorMax).Append('.'); break;
+                case CondKind.Neighbor: sb.Append("Не используется: проверяется состояние соседа."); break;
+                case CondKind.Wind: sb.Append("Эталон ветра: (condParam − 31)/31 = ").Append(Num((cp - 31) / 31.0, "0.##")).Append(". Сравнивается round(31·Wind) с condParam − 31."); break;
+                case CondKind.WaterQ: sb.Append("Эталон добавки воды: ").Append(cp).Append("/63 от WaterIncome (").Append(p.WaterIncome).Append("); 0 даёт 0, 63 даёт WaterIncome. Сравнивается round(63·вода/WaterIncome) в строке клетки."); break;
+                case CondKind.WaterBalance: sb.Append("Эталон баланса воды: condParam − 31 = ").Append(cp - 31).Append(" (Supply − Demand, единиц воды за тик; минус — дереву не хватает воды)."); break;
+                case CondKind.OwnCount: sb.Append("Порог числа своих соседей: сравнение идёт с ").Append(cp).Append(". Осмысленны значения 0–4."); break;
+                default: sb.Append("Эталон: (condParam − 31)/2 = ").Append(Num((cp - 31) / 2.0, "0.#")).Append(" клеток (шаг 0,5)."); break;   // Lean, DxCom, Margin
             }
         }
 
@@ -209,7 +232,7 @@ namespace DigitalTrees.Sim
             int b = row * Genome.Cols, c = d[b + 4], cp = d[b + 5], cmd = d[b + 6], cmdP = d[b + 7];
             sb.Append("Строка ").Append(row).Append(": ");
             if (c == 0) { sb.Append("всегда "); CmdAction(sb, cmd, cmdP, d, p); sb.Append('.'); return; }
-            if (c > 43) { sb.Append("условие всегда ложно, поэтому Bud растёт: "); GrowList(sb, d, row); sb.Append("; Tree ничего не делает."); return; }
+            if (Conditions.KindOf(c) == CondKind.Reserved) { sb.Append("условие всегда ложно, поэтому Bud растёт: "); GrowList(sb, d, row); sb.Append("; Tree ничего не делает."); return; }
             sb.Append("если "); CondExpr(sb, c, cp, p); sb.Append(", то "); CmdAction(sb, cmd, cmdP, d, p);
             sb.Append("; иначе Bud растёт: "); GrowList(sb, d, row); sb.Append(", а Tree ничего не делает.");
         }
@@ -218,31 +241,37 @@ namespace DigitalTrees.Sim
 
         static void CondExpr(StringBuilder sb, int c, int p0, SimParams p)
         {
-            if (c == 0) { sb.Append("нет условия (всегда истинно)"); return; }
-            if (c > 58) { sb.Append("зарезервировано (всегда ложно)"); return; }
-            if (c <= 15)
+            var k = Conditions.KindOf(c);
+            string op = Op[Conditions.OpOf(c)];
+            switch (k)
             {
-                string op = Op[(c - 1) % 3];
-                switch ((c - 1) / 3)
-                {
-                    case 0: sb.Append("высота клетки h ").Append(op).Append(' ').Append(p0); break;
-                    case 1: sb.Append("масса дерева ").Append(op).Append(' ').Append(p0).Append("·MassFactor(").Append(p.MassFactor).Append(") = ").Append((long)p0 * p.MassFactor); break;
-                    case 2: sb.Append("высота дерева ").Append(op).Append(' ').Append(p0); break;
-                    case 3: sb.Append("остаток жизни (MaxAge − age) ").Append(op).Append(' ').Append(p0).Append("·LifeFactor(").Append(p.LifeFactor).Append(") = ").Append((long)p0 * p.LifeFactor); break;
-                    default: sb.Append("энергия дерева ").Append(op).Append(' ').Append(p0).Append("·EnergyFactor(").Append(p.EnergyFactor).Append(") = ").Append((long)p0 * p.EnergyFactor); break;
-                }
-                return;
+                case CondKind.Always: sb.Append("нет условия (всегда истинно)"); break;
+                case CondKind.Reserved: sb.Append("зарезервировано (всегда ложно)"); break;
+                case CondKind.CellH: sb.Append("высота клетки h ").Append(op).Append(' ').Append(p0); break;
+                case CondKind.Mass: sb.Append("масса дерева ").Append(op).Append(' ').Append(p0).Append("·MassFactor(").Append(p.MassFactor).Append(") = ").Append((long)p0 * p.MassFactor); break;
+                case CondKind.Height: sb.Append("высота дерева ").Append(op).Append(' ').Append(p0); break;
+                case CondKind.Life: sb.Append("остаток жизни (MaxAge − age) ").Append(op).Append(' ').Append(p0).Append("·LifeFactor(").Append(p.LifeFactor).Append(") = ").Append((long)p0 * p.LifeFactor); break;
+                case CondKind.PlantEnergy: sb.Append("энергия дерева ").Append(op).Append(' ').Append(p0).Append("·EnergyFactor(").Append(p.EnergyFactor).Append(") = ").Append((long)p0 * p.EnergyFactor); break;
+                case CondKind.HeightGap: sb.Append("высота дерева − ").Append(p0).Append(" > h клетки"); break;
+                case CondKind.CellEnergy: sb.Append("энергия клетки E ").Append(op).Append(' ').Append(p0).Append("·CellEnergyFactor(").Append(p.CellEnergyFactor).Append(") = ").Append((long)p0 * p.CellEnergyFactor); break;
+                case CondKind.Income: sb.Append("приход света клетки income ").Append(op).Append(' ').Append(p0); break;
+                case CondKind.IncomeUpkeep: sb.Append("приход света income < Upkeep (").Append(p.Upkeep).Append(')'); break;
+                case CondKind.Lit: sb.Append("клетка полностью освещена (ничто сверху не затеняет)"); break;
+                case CondKind.IsTree: sb.Append("клетка — Tree или Root (не почка)"); break;
+                case CondKind.Underground: sb.Append("клетка под землёй (Root или Rootlet)"); break;
+                case CondKind.Random: sb.Append("случайный бросок: истинно с вероятностью ").Append(p0).Append("/64"); break;
+                case CondKind.DistDown: case CondKind.DistLeft: case CondKind.DistRight:
+                    sb.Append("расстояние до Ground ").Append(SensorDir[(int)k - (int)CondKind.DistDown]).Append(' ').Append(op).Append(' ').Append(p0).Append(" клеток"); break;
+                case CondKind.Neighbor: { int q = c - 28; sb.Append("сосед ").Append(DirFrom[q >> 2]).Append(" — ").Append(State[q & 3]); break; }
+                case CondKind.Wind: sb.Append("ветер ").Append(op).Append(' ').Append(Num((p0 - 31) / 31.0, "0.##")); break;
+                case CondKind.Lean: sb.Append("перекос lean ").Append(op).Append(' ').Append(Num((p0 - 31) / 2.0, "0.#")).Append(" клеток (плюс = вправо)"); break;
+                case CondKind.DxCom: sb.Append("положение клетки относительно центра масс ").Append(op).Append(' ').Append(Num((p0 - 31) / 2.0, "0.#")).Append(" клеток (плюс = правее)"); break;
+                case CondKind.Margin: sb.Append("запас устойчивости margin ").Append(op).Append(' ').Append(Num((p0 - 31) / 2.0, "0.#")).Append(" клеток (минус = дерево неустойчиво)"); break;
+                case CondKind.WaterQ: sb.Append("добавка воды в строке клетки ").Append(op).Append(' ').Append(Num(p0 / 63.0 * p.WaterIncome, "0.##"))
+                    .Append(" (").Append(p0).Append("/63·WaterIncome(").Append(p.WaterIncome).Append("))"); break;
+                case CondKind.WaterBalance: sb.Append("водный баланс дерева (Supply − Demand) ").Append(op).Append(' ').Append(p0 - 31).Append(" (минус = воды не хватает)"); break;
+                case CondKind.OwnCount: sb.Append("число своих соседей ").Append(op).Append(' ').Append(p0); break;
             }
-            if (c == 16) { sb.Append("высота дерева − ").Append(p0).Append(" > h клетки"); return; }
-            if (c == 17) { sb.Append("приход света income < Upkeep (").Append(p.Upkeep).Append(')'); return; }
-            if (c == 18) { sb.Append("приход света income = 0"); return; }
-            if (c <= 27)
-            {
-                sb.Append("расстояние до Ground ").Append(SensorDir[(c - 19) / 3]).Append(' ').Append(Op[(c - 19) % 3]).Append(' ').Append(p0).Append(" клеток");
-                return;
-            }
-            if (c <= 43) { int q = c - 28; sb.Append("сосед ").Append(DirFrom[q >> 2]).Append(" — ").Append(State[q & 3]); return; }
-            SensorExpr(sb, c, p0, p);
         }
 
         static void CmdName(StringBuilder sb, int c)
@@ -328,21 +357,16 @@ namespace DigitalTrees.Sim
 
         static string Num(double v, string f) { return v.ToString(f, CultureInfo.InvariantCulture); }
 
-        static void SensorExpr(StringBuilder sb, int c, int p0, SimParams p)
+        /// Условия, где condParam участвует.
+        static bool UsesParam(CondKind k)
         {
-            string op = Op[(c - 44) % 3];
-            switch ((c - 44) / 3)
+            switch (k)
             {
-                case 0: sb.Append("ветер WindForce ").Append(op).Append(' ').Append(Num((p0 - 31) / 31.0, "0.##")); break;
-                case 1: sb.Append("добавка воды в строке клетки ").Append(op).Append(' ').Append(Num(p0 / 63.0 * p.WaterIncome, "0.##"))
-                          .Append(" (").Append(p0).Append("/63·WaterIncome(").Append(p.WaterIncome).Append("))"); break;
-                case 2: sb.Append("перекос lean ").Append(op).Append(' ').Append(Num((p0 - 31) / 2.0, "0.#")).Append(" клеток (плюс = вправо)"); break;
-                case 3: sb.Append("запас устойчивости margin ").Append(op).Append(' ').Append(Num((p0 - 31) / 2.0, "0.#")).Append(" клеток (минус = дерево неустойчиво)"); break;
-                default: sb.Append("положение клетки относительно центра масс ").Append(op).Append(' ').Append(Num((p0 - 31) / 2.0, "0.#")).Append(" клеток (плюс = правее)"); break;
+                case CondKind.Always: case CondKind.IncomeUpkeep: case CondKind.Lit: case CondKind.IsTree:
+                case CondKind.Underground: case CondKind.Neighbor: case CondKind.Reserved:
+                    return false;
+                default: return true;
             }
         }
-
-        /// Условия, где condParam участвует (§7.4–7.5, §19): 1–16, 19–27 и 44–58.
-        static bool UsesParam(int c) { return (c >= 1 && c <= 16) || (c >= 19 && c <= 27) || (c >= 44 && c <= 58); }
     }
 }

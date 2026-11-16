@@ -311,18 +311,55 @@ namespace DigitalTrees.Sim
 
         static void Cond(Rep r)
         {
-            var s = Mini(); var w = s.World; var Tr = w.Tr;
-            int a = Put(s, new Genome(Inert()), 12, 30, false, 100); int t = w.C.TreeId[a];
+            var s = Mini(); var w = s.World; var Tr = w.Tr; var C = w.C;
+            int a = Put(s, new Genome(Inert()), 12, 30, false, 100); int t = C.TreeId[a];     // Tree в воздухе, h = 1
             w.Wind = 0.5; Tr.X0[t] = 10; Tr.Com[t] = 0.5; Tr.Lean[t] = 1.25; Tr.Margin[t] = -0.5;
-            bool wind = !E(w, a, 44, 47) && E(w, a, 44, 46) && E(w, a, 45, 48) && E(w, a, 46, 47);          // q = round(15,5) = 16
-            bool water = E(w, a, 47, 62) && !E(w, a, 47, 63) && E(w, a, 49, 63) && !E(w, a, 48, 63);       // WaterQ[30] = 63
-            bool lean = E(w, a, 50, 33) && !E(w, a, 50, 34) && E(w, a, 52, 34);                              // q = round(2,5) = 3
-            bool marg = E(w, a, 54, 31) && E(w, a, 55, 30);                                                  // q = −1
-            bool pos = E(w, a, 56, 33) && E(w, a, 58, 34);                                                   // dx = 2, 2 − 0,5 → q = 3
-            r.Ok(wind, "§19 условия 44–46: ветер, q = round(31·w)");
-            r.Ok(water, "§19 условия 47–49: добавка воды, 0 → 0, 63 → WaterIncome");
-            r.Ok(lean && marg && pos, "§19 условия 50–58: перекос, запас, положение; квантование 0,5 клетки");
-            r.Ok(!E(w, a, 59, 0) && !E(w, a, 63, 63), "§19 cond > 58 всегда ложно");
+            Tr.Mass[t] = 20; Tr.Height[t] = 6; Tr.Energy[t] = 300; Tr.Supply[t] = 10; Tr.Demand[t] = 4;
+            C.Income[a] = 10;
+
+            bool cellH = E(w, a, 1, 0) && !E(w, a, 1, 1) && E(w, a, 2, 2) && !E(w, a, 2, 1) && E(w, a, 3, 1) && !E(w, a, 3, 2);
+            bool plant = E(w, a, 4, 4) && !E(w, a, 4, 5) && E(w, a, 5, 6) && !E(w, a, 5, 5)             // масса 20 против p·4
+                      && E(w, a, 6, 5) && !E(w, a, 6, 6) && E(w, a, 7, 7) && !E(w, a, 7, 6)             // высота 6
+                      && E(w, a, 8, 49) && !E(w, a, 8, 50) && E(w, a, 9, 51) && !E(w, a, 9, 50)         // остаток жизни 400 против p·8
+                      && E(w, a, 10, 5) && !E(w, a, 10, 6) && E(w, a, 11, 7) && !E(w, a, 11, 6)         // энергия 300 против p·50
+                      && E(w, a, 12, 4) && !E(w, a, 12, 5);                                               // 6 − p > h = 1
+            bool cellE = E(w, a, 13, 12) && !E(w, a, 13, 13) && E(w, a, 14, 13) && !E(w, a, 14, 12);     // E = 100 против p·8
+            bool income = E(w, a, 15, 9) && !E(w, a, 15, 10) && E(w, a, 16, 11) && !E(w, a, 16, 10) && !E(w, a, 17, 0);
+            C.Income[a] = 1;
+            income = income && E(w, a, 17, 0);                                                           // 1 < Upkeep = 2
+            C.Full[a] = 1; bool lit = E(w, a, 18, 0);
+            C.Full[a] = 0; lit = lit && !E(w, a, 18, 0);
+            int u = Put(s, new Genome(Inert()), 20, 0, true, 10);                                         // Rootlet
+            bool kinds = E(w, a, 19, 0) && !E(w, u, 19, 0) && !E(w, a, 20, 0) && E(w, u, 20, 0);
+
+            bool wind = !E(w, a, 44, 47) && E(w, a, 44, 46) && E(w, a, 45, 48) && !E(w, a, 45, 47);     // q = round(15,5) = 16
+            bool lean = E(w, a, 46, 33) && !E(w, a, 46, 34) && E(w, a, 47, 35) && !E(w, a, 47, 34);     // q = round(2,5) = 3
+            bool pos = E(w, a, 48, 33) && !E(w, a, 48, 34) && E(w, a, 49, 35) && !E(w, a, 49, 34);      // dx = 2, (2 − 0,5)·2 → q = 3
+            bool marg = E(w, a, 50, 29) && !E(w, a, 50, 30) && E(w, a, 51, 31) && !E(w, a, 51, 30);     // q = −1
+            int b = Put(s, new Genome(Inert()), 14, 1, false, 100);                                       // WaterQ[1] = 3
+            bool water = E(w, a, 52, 62) && !E(w, a, 52, 63) && !E(w, a, 53, 63)                         // WaterQ[30] = 63
+                      && E(w, b, 52, 2) && !E(w, b, 52, 3) && E(w, b, 53, 4) && !E(w, b, 53, 3);
+
+            bool bal = E(w, a, 54, 36) && !E(w, a, 54, 37) && E(w, a, 55, 38) && !E(w, a, 55, 37);       // 10 − 4 = 6
+            Tr.Demand[t] = 14;
+            bal = bal && E(w, a, 54, 26) && !E(w, a, 54, 27);                                            // 10 − 14 = −4
+
+            int t2 = NewTree(s, 40, 5); int c0 = PutT(s, t2, false, 100, 40, 5);
+            PutT(s, t2, false, 100, 40, 6); PutT(s, t2, false, 100, 41, 5);                               // свои: сверху и справа
+            int t3 = NewTree(s, 39, 5); PutT(s, t3, false, 100, 39, 5);                                   // чужая слева: не считается
+            bool own = E(w, c0, 56, 1) && !E(w, c0, 56, 2) && E(w, c0, 57, 3) && !E(w, c0, 57, 2);
+
+            int hit = 0, hit0 = 0; const int N = 40000;
+            for (int i = 0; i < N; i++) { if (E(w, a, 21, 16)) hit++; if (E(w, a, 21, 0)) hit0++; }
+            double f = (double)hit / N;
+
+            r.Ok(cellH && plant, "§13 условия 1–12: высота клетки, статистики дерева (> < и =)");
+            r.Ok(cellE && income && lit && kinds, "§13 условия 13–20: энергия клетки, income, освещённость, Tree/Root, подземная");
+            r.Ok(hit0 == 0 && Math.Abs(f - 0.25) < 0.01, "§13 условие 21: вероятность condParam/64", f.ToString("0.0000"));
+            r.Ok(wind && lean && pos && marg, "§13 условия 44–51: ветер, перекос, положение, запас; квантование 0,5 клетки");
+            r.Ok(water && bal, "§13 условия 52–55: вода в строке, водный баланс Supply − Demand");
+            r.Ok(own, "§13 условия 56–57: число своих соседей (чужие не считаются)");
+            r.Ok(!E(w, a, 58, 0) && !E(w, a, 59, 63) && !E(w, a, 63, 63), "§13 cond 58–63 всегда ложны");
         }
 
         // ---------- §25.12 подсказки ----------
@@ -330,16 +367,18 @@ namespace DigitalTrees.Sim
         static void DescriberCond(Rep r)
         {
             var p = new SimParams(); var sb = new StringBuilder(); bool ok = true;
-            for (int c = 44; c <= 58; c++)
+            for (int c = 1; c <= 63; c++)
             {
                 var d = Inert(); d[4] = (byte)c; d[5] = 40;
+                bool reserved = c > Conditions.Last;
                 for (int col = 4; col <= 5; col++)
                 {
                     GenomeDescriber.Describe(sb, d, 0, col, p);
-                    if (sb.Length == 0 || sb.ToString().Contains("арезервировано")) ok = false;
+                    bool has = sb.ToString().Contains("арезервировано");
+                    if (sb.Length == 0 || has != reserved) ok = false;
                 }
             }
-            r.Ok(ok, "подсказки: непустой текст для условий 44–58");
+            r.Ok(ok, "подсказки: непустой текст для условий 1–57, «зарезервировано» только у 58–63");
         }
     }
 }

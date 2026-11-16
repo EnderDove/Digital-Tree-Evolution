@@ -35,7 +35,7 @@ namespace DigitalTrees.View
             isBool = f.FieldType == typeof(bool); isInt = f.FieldType == typeof(int);
 
             nameLabel.SetText(f.Name);
-            badgeLabel.SetText(a.Live ? "Л" : "П");
+            badgeLabel.SetText(a.Live ? "L" : "R");
             badgeLabel.color = UiTheme.Panel;
             badgeImage.color = a.Live ? UiTheme.Good : UiTheme.Warn;
 
@@ -127,7 +127,7 @@ namespace DigitalTrees.View
             IsPending = pending;
             pendingMark.SetActive(pending);
 
-            string t = "диапазон: " + range + "; раздел " + attr.Ref + "; "
+            string t = "диапазон: " + range + "; " + attr.Description + "; "
                 + (attr.Live ? "применяется на следующем тике"
                   : pending ? "применится при перезапуске (с новым или с тем же зерном: выбор в диалоге)"
                   : "применяется при перезапуске");

@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace DigitalTrees.View
 {
-    /// §15.10: SavedGenoms/<имя>.json в Application.persistentDataPath. Схема 2 (10 столбцов / 160 байт).
+    /// §22: SavedGenoms/<имя>.json в Application.persistentDataPath. Схема 2: genome — 16 строк, в каждой 10 чисел через пробел.
     public static class GenomeIO
     {
         public const int SchemaVersion = 2, MaxName = 64;
@@ -24,7 +24,7 @@ namespace DigitalTrees.View
             public string name = "";
             public string savedAt = "";
             public Source source = new Source();
-            public int[] genome;
+            public string[] genome;
         }
 
         public static string Dir { get { return Path.Combine(Application.persistentDataPath, "SavedGenoms"); } }
@@ -50,9 +50,14 @@ namespace DigitalTrees.View
                 name = name,
                 savedAt = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                 source = src ?? new Source(),
-                genome = new int[Genome.Size]
+                genome = new string[Genome.Rows]
             };
-            for (int i = 0; i < Genome.Size; i++) f.genome[i] = g.D[i];
+            var cells = new string[Genome.Cols];
+            for (int r = 0; r < Genome.Rows; r++)
+            {
+                for (int c = 0; c < Genome.Cols; c++) cells[c] = g.D[r * Genome.Cols + c].ToString(CultureInfo.InvariantCulture);
+                f.genome[r] = string.Join(" ", cells);
+            }
             return JsonUtility.ToJson(f, true);
         }
 
@@ -111,17 +116,32 @@ namespace DigitalTrees.View
             catch (Exception e) { error = "Некорректный JSON: " + e.Message; return false; }
             if (f == null) { error = "Пустой файл"; return false; }
             if (f.schema != SchemaVersion) { error = "Схема " + f.schema + " не поддерживается (нужна " + SchemaVersion + ")"; return false; }
-            if (f.genome == null || f.genome.Length != Genome.Size) { error = "Поле genome: нужно ровно " + Genome.Size.ToString() + " чисел"; return false; }
+            if (f.genome == null || f.genome.Length != Genome.Rows) { error = "Поле genome: нужно ровно " + Genome.Rows + " строк"; return false; }
             var d = new byte[Genome.Size];
-            for (int i = 0; i < Genome.Size; i++)
+            for (int row = 0; row < Genome.Rows; row++)
             {
-                int v = f.genome[i], max = Genome.FieldMax[i % Genome.Cols];
-                if (v < 0 || v > max)
+                string line = f.genome[row];
+                string[] parts = line == null ? new string[0] : line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != Genome.Cols)
                 {
-                    error = "genome[" + i + "] = " + v + ": допустимо 0.." + max + " (строка " + (i / Genome.Cols) + ", поле " + (i % Genome.Cols) + ")";
+                    error = "genome[" + row + "]: нужно ровно " + Genome.Cols + " чисел через пробел, найдено " + parts.Length;
                     return false;
                 }
-                d[i] = (byte)v;
+                for (int col = 0; col < Genome.Cols; col++)
+                {
+                    int v, max = Genome.FieldMax[col];
+                    if (!int.TryParse(parts[col], NumberStyles.Integer, CultureInfo.InvariantCulture, out v))
+                    {
+                        error = "genome[" + row + "], поле " + col + ": «" + parts[col] + "» не число";
+                        return false;
+                    }
+                    if (v < 0 || v > max)
+                    {
+                        error = "genome[" + row + "], поле " + col + " = " + v + ": допустимо 0.." + max;
+                        return false;
+                    }
+                    d[row * Genome.Cols + col] = (byte)v;
+                }
             }
             g = new Genome(d); meta = f;
             return true;

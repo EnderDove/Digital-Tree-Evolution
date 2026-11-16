@@ -9,9 +9,9 @@ namespace DigitalTrees.View
     {
         public const float WindowedShare = 0.75f;
 #if UNITY_EDITOR
-        public const string Hint = "Полный экран / окно (F11). В Editor не работает, только в билде";
+        public const string Hint = "Full screen / windowed (F11). Not available in Editor, only in build";
 #else
-        public const string Hint = "Полный экран / окно 3/4 экрана (F11)";
+        public const string Hint = "Full screen / windowed (F11)";
 #endif
         static int winW, winH;      // последний оконный размер (на сессию); 0 = ещё не запоминали
 
