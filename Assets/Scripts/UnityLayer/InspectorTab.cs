@@ -113,8 +113,15 @@ namespace DigitalTrees.View
                 genomeActions.SetActive(own);
                 copyButton.gameObject.SetActive(kind != CellKind.Seed);
                 emptyActions.SetActive(kind == CellKind.Empty);
-                bool rootCell = (kind == CellKind.Tree || kind == CellKind.Bud) && C.IsRoot[idx] != 0;
-                kindDot.color = rootCell ? (kind == CellKind.Bud ? UiTheme.Rootlet : UiTheme.Root) : Dot(kind);
+                // §23.9: точка в шапке карточки растения показывает цвет растения (для Root и Rootlet тоже: связывает корень с линией).
+                // На карте Root и Rootlet рисуются фиксированными коричневыми, цвет растения на них не распространяется.
+                if (kind == CellKind.Tree || kind == CellKind.Bud)
+                {
+                    int dt = C.TreeId[idx];
+                    map.Colors.Ensure(Tr, dt);              // дерево могло родиться после последней отрисовки карты
+                    kindDot.color = MapRenderer.Rgb(kind == CellKind.Bud ? map.Colors.Bud(dt) : map.Colors.Tree(dt));
+                }
+                else kindDot.color = Dot(kind);
                 if (kind == CellKind.Empty) ResetEmpty();
             }
 
@@ -179,8 +186,6 @@ namespace DigitalTrees.View
         {
             switch (k)
             {
-                case CellKind.Tree: return UiTheme.Tree;
-                case CellKind.Bud: return UiTheme.Bud;
                 case CellKind.Seed: return UiTheme.Seed;
                 case CellKind.Ground: return UiTheme.Ground;
                 default: return UiTheme.TextDim;

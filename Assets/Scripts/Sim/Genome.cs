@@ -16,6 +16,11 @@ namespace DigitalTrees.Sim
 
         public readonly byte[] D;
 
+        /// Родитель в линии мутаций: заполняет только Mutate (у стартовых, загруженных и случайных геномов null).
+        /// Нужен слою отображения, чтобы наследовать цвет линии (§16.3). Симуляция его не читает.
+        /// Отображение обнуляет ссылку, когда учло геном, чтобы цепочка предков не копилась в памяти.
+        public Genome Parent;
+
         /// Принимает владение массивом (не менять снаружи).
         public Genome(byte[] data) { D = data; }
 
@@ -43,7 +48,7 @@ namespace DigitalTrees.Sim
                 int f = r.NextInt(Cols);
                 d[row * Cols + f] = (byte)r.NextInt(FieldMax[f] + 1);
             }
-            return new Genome(d);
+            return new Genome(d) { Parent = this };
         }
     }
 }

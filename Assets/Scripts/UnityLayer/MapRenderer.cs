@@ -5,12 +5,15 @@ using UnityEngine.UI;
 
 namespace DigitalTrees.View
 {
-    /// §15.8: одна текстура W×H, один пиксель = одна клетка, фильтр Point.
+    /// §15.8, §16.5: одна текстура W×H, один пиксель = одна клетка, фильтр Point.
+    /// Tree в воздухе: цвет растения; Bud: тот же оттенок и насыщенность, светлота 92 %; Root и Rootlet: фиксированные
+    /// цвета палитры (цвет растения на них не распространяется); Seed: фиксированный жёлтый.
     /// По U текстура замкнута (Repeat, §3.4), по V Clamp. Рельеф рисуется один раз в «подложку».
     public sealed class MapRenderer : MonoBehaviour
     {
         [SerializeField] RawImage target;
 
+        readonly TreeColors colors = new TreeColors();
         Texture2D tex;
         Color32[] buf, back;
         int selX, selY;
@@ -19,12 +22,14 @@ namespace DigitalTrees.View
         public int Height { get; private set; }
         public bool Dirty { get; private set; }
         public bool HasSelection { get; private set; }
+        public TreeColors Colors { get { return colors; } }
 
        public int TexHeight { get { return Height + 2; } }
 
         public void Bind(Simulation sim)
         {
             var w = sim.World; var T = w.T;
+            colors.Reset();
             if (tex == null || w.W != Width || w.H != Height)
             {
                 if (tex != null) Destroy(tex);
@@ -60,16 +65,24 @@ namespace DigitalTrees.View
 
         public void Render(Simulation sim)
         {
-            var w = sim.World; var C = w.C; var S = w.S;
+            var w = sim.World; var C = w.C; var S = w.S; var Tr = w.Tr;
             int W = Width;
             Array.Copy(back, buf, buf.Length);
-            Color32 bud = UiTheme.Bud, tree = UiTheme.Tree, seed = UiTheme.Seed;
+            colors.Update(Tr);                              // цвета деревьев, появившихся с прошлой отрисовки
+            Color32 seed = UiTheme.Seed;
             Color32 rbud = UiTheme.Rootlet, root = UiTheme.Root;
             for (int i = 0; i < C.High; i++)
             {
                 if (!C.Alive[i]) continue;
-                bool isRoot = C.IsRoot[i] != 0;
-                buf[(C.Y[i] + 1) * W + C.X[i]] = C.IsBud[i] != 0 ? (isRoot ? rbud : bud) : (isRoot ? root : tree);
+                bool isBud = C.IsBud[i] != 0;
+                Color32 c;
+                if (C.IsRoot[i] != 0) c = isBud ? rbud : root;
+                else
+                {
+                    int t = C.TreeId[i];
+                    c = Rgb(isBud ? colors.Bud(t) : colors.Tree(t));
+                }
+                buf[(C.Y[i] + 1) * W + C.X[i]] = c;
             }
             for (int i = 0; i < S.High; i++)
                 if (S.Alive[i]) buf[(S.Y[i] + 1) * W + S.X[i]] = seed;
@@ -77,6 +90,12 @@ namespace DigitalTrees.View
             tex.SetPixels32(buf);
             tex.Apply(false);
             Dirty = false;
+        }
+
+        /// 0xRRGGBB (PlantColor) → Color32.
+        public static Color32 Rgb(uint v)
+        {
+            return new Color32((byte)(v >> 16), (byte)(v >> 8), (byte)v, 255);
         }
 
         /// Рамка 3×3 вокруг выбранной клетки (замкнута по x).
