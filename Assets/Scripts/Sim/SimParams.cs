@@ -40,6 +40,7 @@ namespace DigitalTrees.Sim
         [Param(Li, true, 1, 1000, "Максимальный уровень освещенности")] public int LightMax = 3;
         [Param(Li, true, 1, 1000, "Шаг уровня освещенности")] public int LevelStep = 8;
         [Param(Li, true, 0, 10000, "Стоимость содержания")] public int Upkeep = 4;
+        [Param(Li, true, 0, 10000, "Стоимость содержания корневой клетки (Root, Rootlet)")] public int RootUpkeep = 4;
 
         [Param(Gr, true, 1, 10000, "Стоимость энергии для роста")] public int GrowCost = 12;
         [Param(Gr, true, 0, 10000, "Энергия новой клетки дерева")] public int SproutStartEnergy = 4;
@@ -71,6 +72,7 @@ namespace DigitalTrees.Sim
         [Param(Wa, true, 0, 2047, "Y позиция пика распределения воды")] public int WaterPeakY = 30;
         [Param(Wa, true, 1, 1000, "Стандартное отклонение распределения воды")] public int WaterSigma = 12;
         [Param(Wa, true, 1, 100, "Вода, используемая в фотосинтезе")] public int WaterUse = 1;
+        [Param(Wa, true, 0, 1, "Доля прихода клетки без воды (льготы полного света нет)")] public double DryIncomeFactor = 0.25;
         [Param(Wa, true, 0, 1, "Штраф за перенаселение для корней")] public double RootCrowdFactor = 0.5;
 
         [Param(Wi, true, 0, 1, "Система ветера включена")] public bool WindEnabled = true;

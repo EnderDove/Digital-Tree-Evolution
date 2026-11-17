@@ -1,7 +1,10 @@
+using System;
+
 namespace DigitalTrees.Sim
 {
     /// Фаза 1b–1c (§17.6): предложение воды корнями и её потребление надземными клетками.
     /// Воды в клетках нет: только баланс тика. Порядок «кто успел» = порядок индексов клеток (детерминирован).
+    /// без воды приход клетки умножается на DryIncomeFactor
     public static class WaterSystem
     {
         public static void Apply(World w)
@@ -30,7 +33,7 @@ namespace DigitalTrees.Sim
                 int t = C.TreeId[i];
                 Tr.Demand[t] += use;
                 if (Tr.Water[t] >= use) Tr.Water[t] -= use;
-                else if (C.Full[i] == 0) C.Income[i] = 0;   // без воды живут только при полном свете
+                else C.Income[i] = (int)Math.Round(C.Income[i] * P.DryIncomeFactor, MidpointRounding.AwayFromZero); 
             }
         }
     }

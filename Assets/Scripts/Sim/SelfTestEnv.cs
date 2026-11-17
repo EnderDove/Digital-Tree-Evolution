@@ -198,21 +198,21 @@ namespace DigitalTrees.Sim
                 r.Ok(w.WaterRate[30] == 20 && w.WaterQ[30] == 63, "§17.4 таблицы пересобираются после ApplyLive");
             }
             {   // дерево без корней: тень без воды получает 0, полный свет сохраняется
-                var s = Cfg(Flat(64, 96, 4), p => { p.WaterEnabled = true; p.LightMax = 10; });
+                var s = Cfg(Flat(64, 96, 4), p => { p.WaterEnabled = true; p.LightMax = 10; p.DryIncomeFactor = 0.5; });
                 var w = s.World; int t = NewTree(s, 20, 50);
                 int top = PutT(s, t, false, 100, 20, 52), mid = PutT(s, t, false, 100, 20, 51);
                 LightSystem.ComputeLight(w); WaterSystem.Apply(w);
-                r.Ok(w.C.Income[top] > 0 && w.C.Income[mid] == 0, "§17.6 без корней: затенённая клетка Income = 0, полностью освещённая сохраняет");
+                r.Ok(w.C.Income[top] == 30 && w.C.Income[mid] == 27, "§17.6 без корней: приход любой клетки × DryIncomeFactor (60 → 30, 54 → 27)", w.C.Income[top] + " / " + w.C.Income[mid]);
             }
             {   // Supply = 2, три запроса: ровно две клетки сохраняют приход
-                var s = Cfg(Flat(64, 96, 4), p => { p.WaterEnabled = true; p.LightMax = 10; p.WaterIncome = 2; p.WaterPeakY = 0; });
+                var s = Cfg(Flat(64, 96, 4), p => { p.WaterEnabled = true; p.LightMax = 10; p.WaterIncome = 2; p.WaterPeakY = 0; p.DryIncomeFactor = 0; });
                 var w = s.World; int t = NewTree(s, 10, 50), t2 = NewTree(s, 10, 53);
                 PutT(s, t, false, 100, 10, 0);                                  // корень: WaterRate[0] = 2
                 int top = PutT(s, t2, false, 100, 10, 53);                      // полный свет, чужое дерево
                 int c0 = PutT(s, t, false, 100, 10, 52), c1 = PutT(s, t, false, 100, 10, 51), c2 = PutT(s, t, false, 100, 10, 50);
                 LightSystem.ComputeLight(w); WaterSystem.Apply(w);
-                r.Ok(w.Tr.Supply[t] == 2 && w.Tr.Demand[t] == 3 && w.C.Income[c0] > 0 && w.C.Income[c1] > 0 && w.C.Income[c2] == 0 && w.C.Income[top] > 0,
-                    "§17.6 Supply = 2 и три запроса: две клетки сохраняют приход");
+                r.Ok(w.Tr.Supply[t] == 2 && w.Tr.Demand[t] == 3 && w.C.Income[c0] > 0 && w.C.Income[c1] > 0 && w.C.Income[c2] == 0 && w.C.Income[top] == 0,
+                    "§17.6 Supply = 2 и три запроса: две клетки сохраняют приход; чужое дерево без воды, даже при полном свете, теряет приход");
             }
             {   // штраф плотности
                 var s = Cfg(Flat(64, 96, 4), p => { p.WaterEnabled = true; p.WaterPeakY = 0; });
@@ -258,6 +258,13 @@ namespace DigitalTrees.Sim
                 LifeSystem.Age(w2);
                 r.Ok(w2.S.Count == 0 && w2.Tr.Count == 0 && w2.C.Count == 0, "§17.3 конец жизни: подземные Bud исчезают, Seed нет");
             }
+            {   // RootUpkeep: корень платит RootUpkeep, надземная клетка Upkeep
+                var s = Cfg(Flat(64, 32, 1), p => { p.Upkeep = 4; p.RootUpkeep = 1; }); var w = s.World;
+                int rt = Put(s, new Genome(Inert()), 10, 0, false, 100);    // y = 0 < 1: Root
+                int ab = Put(s, new Genome(Inert()), 20, 1, false, 100);    // надземная
+                EnergySystem.Accrue(w);
+                r.Ok(w.C.Energy[rt] == 99 && w.C.Energy[ab] == 96, "RootUpkeep: корень платит 1, надземная клетка 4");
+            }
         }
 
         // ---------- §25.7 закреплённость ----------
@@ -284,26 +291,38 @@ namespace DigitalTrees.Sim
                 r.Ok(Math.Abs(w.Tr.Com[t] - 2.0 / 3) < 1e-9 && w.Tr.SupMin[t] == 0 && w.Tr.SupMax[t] == 0 && w.Tr.Height[t] == 3,
                     "§18.2 CoM через шов x = W−1 → 0, опора [0, 0]");
             }
-            {   // сдвиг ветра ∝ высоте; ломать нечего: ничего не меняется
+            {   // сдвиг ветра ∝ высоте; запас в одну клетку; ломать нечего: ничего не меняется
                 var s = Cfg(Flat(64, 32, 1), p => p.StabilityEnabled = true); var w = s.World; w.Wind = 0.5;
                 int t1 = NewTree(s, 10, 1), t2 = NewTree(s, 30, 1);
                 for (int y = 1; y <= 4; y++) PutT(s, t1, false, 100, 10, y);
                 for (int y = 1; y <= 8; y++) PutT(s, t2, false, 100, 30, y);
                 LifeSystem.Stats(w);
                 r.Ok(Math.Abs(w.Tr.Lean[t1] - 0.4) < 1e-9 && Math.Abs(w.Tr.Lean[t2] - 0.8) < 1e-9, "§18.3 сдвиг ветра пропорционален высоте (0,4 и 0,8)");
+                bool calm = w.Tr.Margin[t1] > 0 && w.Tr.Margin[t2] > 0;     // CoMw 0,4 и 0,8 внутри [−1,5; 1,5]
+                w.Wind = 1.0; LifeSystem.Stats(w);                          // сдвиг 0,8 и 1,6: высокое выходит за 1,5
                 int before = w.C.Count;
                 StabilitySystem.Break(w);
-                r.Ok(w.C.Count == before && w.BrokenCells == 0 && w.Tr.Margin[t1] < 0, "§18.5 неустойчиво, но ломать нечего: ничего не меняется");
+                r.Ok(calm && w.Tr.Margin[t1] > 0 && w.Tr.Margin[t2] < 0 && w.C.Count == before && w.BrokenCells == 0,
+                    "§9.3 запас в одну клетку: неустойчиво только при |CoMw| > M; ломать нечего: ничего не меняется");
             }
-            {   // облом свеса; корень не ломается; связность и статистики согласованы
+            {   // облом свеса: Com = 15/8 = 1,875 > 1,5; корень не ломается; связность и статистики согласованы
                 var s = Cfg(Flat(64, 32, 4), p => p.StabilityEnabled = true); var w = s.World;
                 int t = NewTree(s, 10, 4);
                 int root = PutT(s, t, false, 100, 10, 3);
                 PutT(s, t, false, 100, 10, 4); PutT(s, t, false, 100, 10, 5); PutT(s, t, false, 100, 10, 6);
-                PutT(s, t, false, 100, 11, 6); PutT(s, t, false, 100, 12, 6);
+                for (int x = 11; x <= 15; x++) PutT(s, t, false, 100, x, 6);
                 s.Step();
-                r.Ok(w.C.Count == 4 && w.BrokenCells == 2 && w.BrokenTrees == 1 && w.BrokenRecentC == 2 && w.C.Alive[root], "§18.5 облом свеса: 2 клетки, корень цел");
+                r.Ok(w.C.Count == 4 && w.BrokenCells == 5 && w.BrokenTrees == 1 && w.BrokenRecentC == 5 && w.C.Alive[root], "§18.5 облом свеса: 5 клеток, корень цел");
                 r.Ok(w.Tr.Mass[t] == 4 && w.Tr.Height[t] == 3 && w.Tr.Cells[t] == 4, "§18.5 после облома Mass и Height пересчитаны (6d)");
+            }
+            {   // запас: Com = 1,0 внутри [−1,5; 1,5], свес держится (по старому диапазону [0, 0] он бы обломился)
+                var s = Cfg(Flat(64, 32, 4), p => p.StabilityEnabled = true); var w = s.World;
+                int t = NewTree(s, 10, 4);
+                PutT(s, t, false, 100, 10, 3);
+                PutT(s, t, false, 100, 10, 4); PutT(s, t, false, 100, 10, 5); PutT(s, t, false, 100, 10, 6);
+                for (int x = 11; x <= 13; x++) PutT(s, t, false, 100, x, 6);
+                s.Step();
+                r.Ok(w.C.Count == 7 && w.BrokenCells == 0 && w.Tr.Margin[t] > 0, "§9.3 свес с Com = 1,0 держится: облома нет");
             }
         }
 

@@ -14,7 +14,7 @@ namespace DigitalTrees.View
     {
         const int Wd = 34;
         static readonly string[] PhaseNames =
-            { "1 свет", "2 энергия", "3 голод", "4 связность", "5 старение", "6 статистика", "7 Seed", "8 геномы" };
+            { "1 свет, ветер, вода", "2 энергия", "3 голодная смерть", "4 связность, обломы", "5 старение", "6 статистика", "7 Seed", "8 геномы + связность" };
 
         [SerializeField] SimRunner runner;
         [SerializeField] TMP_Text summary;

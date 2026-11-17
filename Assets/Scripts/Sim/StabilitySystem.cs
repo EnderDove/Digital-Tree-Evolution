@@ -5,6 +5,7 @@ namespace DigitalTrees.Sim
     /// §18: устойчивость. Расчёт CoM/опоры идёт в LifeSystem.Stats (6a), здесь Finish, облом (6b) и пересчёт (6d).
     public static class StabilitySystem
     {
+        public const int Reserve = 1;
         /// §18.2: смещение по x относительно X0 с замыканием, диапазон [−W/2, W/2).
         public static int Dx(int x, int x0, int W)
         {
@@ -36,7 +37,7 @@ namespace DigitalTrees.Sim
             double A = Tr.SupMin[t], B = Tr.SupMax[t], m = w.P.StabilityMultiplier;
             Tr.Lean[t] = Tr.Com[t] + WindShift(w, t) - (A + B) / 2.0;                         // lean без зеркала
             double cw = Cw(w, t);
-            Tr.Margin[t] = Math.Min(cw - A * m, B * m - cw);                                  // §18.4, множитель M
+            Tr.Margin[t] = Math.Min(cw - (A - Reserve) * m, (B + Reserve) * m - cw);                                  // §18.4, множитель M
         }
 
         /// 6b: у неустойчивых деревьев (margin < 0) удаляются надземные клетки со стороны перекоса,
@@ -51,7 +52,7 @@ namespace DigitalTrees.Sim
             {
                 if (!Tr.Alive[t] || Tr.Margin[t] >= 0 || Tr.SupMin[t] > Tr.SupMax[t]) continue;
                 int A = Tr.SupMin[t], B = Tr.SupMax[t], x0 = Tr.X0[t], removed = 0;
-                bool right = Cw(w, t) > B * m;              // s = +1, иначе −1
+                bool right = Cw(w, t) > (B + Reserve) * m;              // s = +1, иначе −1
                 for (int ci = Tr.Head[t]; ci >= 0;)
                 {
                     int next = C.Next[ci];

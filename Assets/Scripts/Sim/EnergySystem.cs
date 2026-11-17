@@ -6,9 +6,9 @@ namespace DigitalTrees.Sim
         /// E ← E + income − Upkeep у всех клеток одновременно (спящие тоже платят).
         public static void Accrue(World w)
         {
-            var C = w.C; int up = w.P.Upkeep;
+            var C = w.C; int up = w.P.Upkeep, ru = w.P.RootUpkeep;
             for (int i = 0; i < C.High; i++)
-                if (C.Alive[i]) C.Energy[i] += C.Income[i] - up;
+                if (C.Alive[i]) C.Energy[i] += C.Income[i] - (C.IsRoot[i] != 0 ? ru : up);
         }
 
         /// Клетки с E < 0 удаляются (энергия пропадает). Дерево помечается на проверку связности.
