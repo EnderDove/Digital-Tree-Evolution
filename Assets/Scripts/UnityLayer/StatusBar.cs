@@ -38,7 +38,7 @@ namespace DigitalTrees.View
             string state;
             // DEVIATION: §15.4 требует зелёный для «идёт», §15.12 акцентный; выбран зелёный.
             if (sim == null) { state = "загрузка"; dotColor = UiTheme.TextDim; pulse = false; }
-            else if (runner.SecondsSinceExtinction < 3f) { state = "вымерло"; dotColor = UiTheme.Error; pulse = false; }
+            else if (runner.SecondsSinceExtinction < 2f) { state = "популяция вымерла"; dotColor = UiTheme.Error; pulse = false; }
             else if (runner.Paused) { state = "пауза"; dotColor = UiTheme.Warn; pulse = false; }
             else { state = "симуляция идёт"; dotColor = UiTheme.Good; pulse = true; }
 
@@ -75,12 +75,12 @@ namespace DigitalTrees.View
         /// §15.9: цветной квадрат 10×10 и подпись для каждого типа клетки.
         void BuildLegend()
         {
-            AddLegend("воздух", UiTheme.Empty);
-            AddLegend("земля", UiTheme.Ground);
-            AddLegend("почка", UiTheme.Bud);
-            AddLegend("ствол", UiTheme.Tree);
-            AddLegend("корень", UiTheme.Root);
-            AddLegend("семя", UiTheme.Seed);
+            AddLegend("Empty", UiTheme.Empty);
+            AddLegend("Ground", UiTheme.Ground);
+            AddLegend("Bud", UiTheme.Bud);
+            AddLegend("Tree", UiTheme.Tree);
+            AddLegend("Root", UiTheme.Root);
+            AddLegend("Seed", UiTheme.Seed);
         }
 
         void AddLegend(string name, Color32 color)

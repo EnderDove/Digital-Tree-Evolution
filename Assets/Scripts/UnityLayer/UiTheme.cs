@@ -16,7 +16,7 @@ namespace DigitalTrees.View
         public static readonly Color32 Accent = new Color32(0x7D, 0xD3, 0xFC, 255);
         public static readonly Color32 Warn = new Color32(0xFB, 0xBF, 0x24, 255);
         public static readonly Color32 Error = new Color32(0xF8, 0x71, 0x71, 255);
-        public static readonly Color32 Good = new Color32(0x4A, 0xDE, 0x80, 255);     // бейдж «Л», состояние «идёт»
+        public static readonly Color32 Good = new Color32(0x4A, 0xDE, 0x80, 255);     // бейдж «L», состояние «идёт»
         public static readonly Color32 Text = new Color32(0xE5, 0xE7, 0xEB, 255);
         public static readonly Color32 TextDim = new Color32(0x94, 0xA3, 0xB8, 255);
         public static readonly Color32 Panel = new Color32(0x0F, 0x17, 0x2A, 255);
