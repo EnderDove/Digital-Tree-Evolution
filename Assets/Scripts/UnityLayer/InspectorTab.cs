@@ -164,12 +164,17 @@ namespace DigitalTrees.View
                 case CellKind.Empty:
                     g = picked;
                     tsb.Append("Empty · (").Append(sx).Append(", ").Append(sy).Append(')');
-                    isb.Append("Здесь можно создать Seed");
+                    int lvl = sy / Mathf.Max(1, w.P.LevelStep);
+                    isb.Append("Здесь можно создать Seed\nуровень света level = ").Append(lvl)
+                        .Append("   потенциальный приход level·LightMax = ").Append(lvl * w.P.LightMax);
                     createButton.interactable = picked != null;
                     break;
                 default:                                            // Ground: только координаты и рельеф, действий нет
                     tsb.Append("Ground · (").Append(sx).Append(", ").Append(sy).Append(')');
                     isb.Append("height[x] = ").Append((int)w.T.Height[sx]).Append("   slope[x] = ").Append(w.T.Slope(sx));
+                    isb.Append("\nвода: WaterQ[y] = ").Append(w.WaterQ[sy]).Append("   WaterRate[y] = ").Append(w.WaterRate[sy])
+                        .Append("   корень при перенаселении: ").Append(w.WaterRateCrowded[sy]);
+                    if (!w.P.WaterEnabled) isb.Append("   (вода выключена)");
                     break;
             }
             title.SetText(tsb); info.SetText(isb);

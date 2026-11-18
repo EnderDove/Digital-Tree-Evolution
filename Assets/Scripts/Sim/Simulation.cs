@@ -5,19 +5,19 @@ using System.Reflection;
 
 namespace DigitalTrees.Sim
 {
-    /// Порядок тика (§9), стартовый посев (§12.2), вымирание (§12.3), API для UI.
+    /// Порядок тика (§18), стартовый посев (§17.2), вымирание (§17.4), API для UI.
     public sealed class Simulation
     {
         public readonly World World;
         public long Extinctions;
-        public bool Profile;                                // замер времени фаз для вкладки «Статистика» (§15.6)
+        public bool Profile;                                // замер времени фаз для вкладки «Статистика» (§20)
         public readonly long[] PhaseTicks = new long[8];    // Stopwatch-тики по фазам 1–8
         static readonly FieldInfo[] LiveFields = BuildLiveFields();
 
         public SimParams P { get { return World.P; } }
         public int Tick { get { return World.Tick; } }
 
-        /// Создаёт мир со своей копией параметров, рельефом из шума (§14.1) и стартовым посевом.
+        /// Создаёт мир со своей копией параметров, рельефом из шума (§3.2) и стартовым посевом.
         public Simulation(SimParams p, Func<float, float, float> perlin)
             : this(p.Clone(), Terrain.Generate(p, perlin), true) { }
 
@@ -25,11 +25,11 @@ namespace DigitalTrees.Sim
         public Simulation(SimParams p, Terrain t, bool autoSeed)
         {
             World = new World(p, t, p.RngSeed);             // таблицы воды строятся в конструкторе World
-            World.InitWind();                               // §16.1: до стартового посева
+            World.InitWind();                               // §6.3, §17.1: до стартового посева
             if (autoSeed) SeedInitial();
         }
 
-        /// Копирует в активные параметры только поля Л (§13, §15.13). Поля П остаются как при создании.
+        /// Копирует в активные параметры только поля Л (§19, §23.7). Поля П остаются как при создании.
         public void ApplyLive(SimParams src)
         {
             for (int i = 0; i < LiveFields.Length; i++)
@@ -53,12 +53,12 @@ namespace DigitalTrees.Sim
             var w = World;
             w.C.ShrinkRowBounds();
             w.RollBrokenWindow();
+            if (w.TrackDelta) { w.SnapshotEnergy(); w.DeltaTick = w.Tick; }   // только для режима просмотра «Δ энергии»
             long t0 = Profile ? Stopwatch.GetTimestamp() : 0;
             w.StepWind();                                                   // 0 Ветер (в профиль фазы 1)
             LightSystem.ComputeLight(w);                                    // 1a Свет
             WaterSystem.Apply(w);               Mark(0, ref t0);            // 1b–1c Вода
-            EnergySystem.Accrue(w);                                         // 2 Энергия
-            TransferSystem.Apply(w);            Mark(1, ref t0);            // 2b Передача по геному
+            TransferSystem.AccrueApply(w);      Mark(1, ref t0);            // 2 Энергия и 2b Передача по геному одним проходом
             EnergySystem.Starve(w);             Mark(2, ref t0);   // 3 Голодная смерть
             ConnectivitySystem.Process(w);      Mark(3, ref t0);   // 4 Связность
             LifeSystem.Age(w);                  Mark(4, ref t0);   // 5 Старение
@@ -74,7 +74,7 @@ namespace DigitalTrees.Sim
             GenomeSystem.Step(w);                                  // 8 Геномы
             ConnectivitySystem.Process(w);      Mark(7, ref t0);   //   и связность после смертей и отделений
             w.Tick++;
-            if (w.Tr.Count == 0 && w.S.Count == 0) { Extinctions++; SeedInitial(); }   // §12.3
+            if (w.Tr.Count == 0 && w.S.Count == 0) { Extinctions++; SeedInitial(); }   // §17.4
         }
 
         void Mark(int i, ref long t0)
@@ -84,7 +84,7 @@ namespace DigitalTrees.Sim
             PhaseTicks[i] += t1 - t0; t0 = t1;
         }
 
-        /// §12.2. DEVIATION: y = max(SeedStartY, height[x]); при занятой клетке другой столбец (до 64 попыток).
+        /// §17.2. DEVIATION: y = max(SeedStartY, height[x]); при занятой клетке другой столбец (до 64 попыток).
         public void SeedInitial()
         {
             var w = World; var P = w.P; var R = w.R;
@@ -104,9 +104,42 @@ namespace DigitalTrees.Sim
             }
         }
 
+        /// Засев мира геномом src по правилам §17.2 (число Seed, случайные столбцы, строка и энергия), но с геномом из файла:
+        /// с вероятностью MutationChance Seed получает мутированную копию (§12.7), иначе копию исходного генома.
+        /// Каждый Seed получает свой объект генома без Parent: слой отображения видит новую линию и выдаёт новый случайный
+        /// цвет (§16.2). Вызывать только между тиками. Возвращает число созданных Seed.
+        public int Reseed(Genome src)
+        {
+            var w = World; var P = w.P; var R = w.R;
+            int n = P.OnlyOneSeed ? 1 : R.Range(Math.Min(P.InitialSeedsMin, P.InitialSeedsMax), Math.Max(P.InitialSeedsMin, P.InitialSeedsMax));
+            int eLo = Math.Min(P.InitialSeedEnergyMin, P.InitialSeedEnergyMax), eHi = Math.Max(P.InitialSeedEnergyMin, P.InitialSeedEnergyMax);
+            int created = 0;
+            for (int i = 0; i < n; i++)
+            {
+                int x = 0, y = 0; bool ok = false;
+                for (int a = 0; a < 64 && !ok; a++)
+                {
+                    x = R.NextInt(w.W);
+                    y = Math.Max(Math.Min(P.SeedStartY, w.H - 1), w.T.Height[x]);
+                    ok = y < w.H && w.CellAt[y * w.W + x] == -1;
+                }
+                if (!ok) continue;
+                int e = R.Range(eLo, eHi);
+                Genome g;
+                if (P.MutationChance > 0 && R.NextDouble() < P.MutationChance)
+                {
+                    g = src.Mutate(R, P.MutRowsMin, P.MutRowsMax);
+                    g.Parent = null;                                        // новая линия, не наследует цвет
+                }
+                else g = new Genome((byte[])src.D.Clone());
+                w.AddSeed(x, y, e, g); created++;
+            }
+            return created;
+        }
+
         // ---------- API для UI (вызывать только между тиками) ----------
 
-        /// §15.7: создать Seed в пустой клетке (lifeLeft случайный по §11.1). false, если клетка занята.
+        /// §23.9, §11.2: создать Seed в пустой клетке (lifeLeft случайный, §11.4). false, если клетка занята.
         public bool TryCreateSeed(int x, int y, int energy, Genome g)
         {
             var w = World;

@@ -71,9 +71,9 @@ namespace DigitalTrees.View
             LineDec("дефицит воды, % деревьев", s.ShortageShare * 100.0);
             LineDec("средняя ширина опоры", s.SupportAvg);
             Line("облом клеток, всего", s.BrokenCells);
-            Line("облом деревьев, всего", s.BrokenTrees);
+            Line("событий облома деревьев, всего", s.BrokenTrees);
             Line("облом клеток за 100 тиков", s.BrokenRecentCells);
-            Line("облом деревьев за 100 тиков", s.BrokenRecentTrees);
+            Line("событий облома деревьев за 100 тиков", s.BrokenRecentTrees);
             summary.SetText(sb);
 
             int ma = runner.Sim.P.MaxAge;

@@ -24,7 +24,7 @@ namespace DigitalTrees.Sim
         public static bool Run(Func<float, float, float> perlin, out string report)
         {
             var r = new Rep();
-            Light(r); Mutation(r); Mechanics(r); Describer(r); Env(r);
+            Light(r); Mutation(r); Mechanics(r); Describer(r); Env(r); Opt(r);
             if (perlin != null) { Tables(r, perlin); Determinism(r, perlin); }
             else r.Sb.AppendLine("  SKIP рельеф и детерминизм: делегат шума не передан");
             report = "SelfTest: " + (r.Fails == 0 ? "ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ" : r.Fails + " ПРОВАЛ(ОВ)") + "\n" + r.Sb;

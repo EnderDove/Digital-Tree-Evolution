@@ -2,7 +2,7 @@ using System;
 
 namespace DigitalTrees.Sim
 {
-    /// §8: команды строки генома.
+    /// §14: команды строки генома.
     public static class Commands
     {
         public static void Run(World w, int ci, int cmd, int prm)
@@ -50,10 +50,10 @@ namespace DigitalTrees.Sim
         static void Detach(World w, int ci)
         {
             var C = w.C;
-            if (C.IsBud[ci] == 0 || C.IsRoot[ci] != 0 || C.Energy[ci] < w.P.MinSeedEnergy) return;   // §17.3
+            if (C.IsBud[ci] == 0 || C.IsRoot[ci] != 0 || C.Energy[ci] < w.P.MinSeedEnergy) return;   // §11.2, §14
             int x = C.X[ci], y = C.Y[ci], e = C.Energy[ci];
             var g = w.Tr.Gen[C.TreeId[ci]];                 // до RemoveCell: последняя клетка освободит дерево
-            w.RemoveCell(ci);
+            w.RemoveCell(ci, false); // клетка ушла в Seed: смертью не считается.
             w.SeedFromParent(x, y, e, g);
         }
 

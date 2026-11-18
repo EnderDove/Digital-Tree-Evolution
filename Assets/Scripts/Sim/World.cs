@@ -3,7 +3,7 @@ using System;
 namespace DigitalTrees.Sim
 {
     /// Состояние мира + примитивные операции над сеткой, клетками, деревьями и Seed.
-    /// Сетка CellAt (§14.2, индекс y*W+x): -1 пусто, >=0 индекс клетки дерева,
+    /// Сетка CellAt (§21.3, индекс y*W+x): -1 пусто, >=0 индекс клетки дерева,
     /// <=-2 это Seed с индексом (-2 - значение). DEVIATION: спека не говорит, как Seed отмечается в сетке.
     public sealed class World
     {
@@ -19,17 +19,33 @@ namespace DigitalTrees.Sim
         public long EndedTrees;
         public bool NoDirty;                        // true: RemoveCell не помечает дерево на проверку связности
         public int[] DirtyList = new int[256], Stack = new int[1024], Scratch = new int[1024], SeedOrder = new int[1024];
-        public double Wind, WindTarget, WindStep;       // §16.1: Wind ∈ [−1, 1], плюс = вправо
+        public double Wind, WindTarget, WindStep;       // §6.1: Wind ∈ [−1, 1], плюс = вправо
         public int WindTicksLeft;
-        public int[] WaterRate, WaterRateCrowded, WaterQ;   // §17.4; WaterQ = round(63·rate/WaterIncome) для условий 47–49
-        public long BrokenCells, BrokenTrees;           // §18.5, за прогон
-        public readonly int[] BrokenRingC = new int[100], BrokenRingT = new int[100];   // DEVIATION: окно 100 тиков (§24)
+        public int[] WaterRate, WaterRateCrowded, WaterQ;   // §5.1–5.2; WaterQ = round(63·rate/WaterIncome) для условий 52–53
+        public long BrokenCells, BrokenTrees;           // §9.7, за прогон. BrokenTrees: события «дерево × тик», не различные деревья
+        public readonly int[] BrokenRingC = new int[100], BrokenRingT = new int[100];   // §9.7: окно 100 тиков
         public int BrokenRecentC, BrokenRecentT;
         public int[] Affected = new int[64];            // деревья с обломом в этом тике (для пересчёта 6d)
         public int AffectedN;
-        public int[] XferDelta = new int[1024], XferDying = new int[256];   // фаза 2b
+        public int[] XferDelta = new int[1024], XferDying = new int[256], XferTouched = new int[1024];   // фаза 2b
         public readonly int[] XferNb = new int[4];
         public long GiveDeaths;                                             // смерти от передачи, за прогон
+
+        // Состояние LightSystem (по столбцам): L после последней обработанной клетки, её строка, метка тика.
+        public readonly int[] LightL, LightY, LightStamp;
+        public int LightStampN;
+
+        // Карта смертей для режима просмотра (только отображение, на симуляцию не влияет): затухающий счётчик на позицию.
+        // Значение в тике t: DeathHeat[p] · exp(−(t − DeathTick[p]) / DeathWindow). DeathWindow задаёт слой отображения.
+        public readonly float[] DeathHeat;
+        public readonly int[] DeathTick;
+        public int DeathWindow = 200;
+
+        // Режим «Δ энергии»: пока TrackDelta, Simulation.Step в начале тика копирует энергии в C.EStart.
+        // DeltaTick = тик, на начало которого сделан снимок (данные верны, если DeltaTick == Tick − 1); −1 = снимка нет.
+        public bool TrackDelta;
+        public int DeltaTick = -1;
+
         readonly int[] d4 = new int[4];
 
         public World(SimParams p, Terrain t, long rngSeed)
@@ -38,6 +54,8 @@ namespace DigitalTrees.Sim
             CellAt = new int[W * H];
             for (int i = 0; i < CellAt.Length; i++) CellAt[i] = -1;
             ColCount = new int[W]; SeedStart = new int[H + 1]; SeedFill = new int[H];
+            LightL = new int[W]; LightY = new int[W]; LightStamp = new int[W];
+            DeathHeat = new float[W * H]; DeathTick = new int[W * H];
             C = new CellStore(H, 1 << 14); Tr = new TreeStore(1 << 12); S = new SeedStore(1 << 12);
             WaterRate = new int[H]; WaterRateCrowded = new int[H]; WaterQ = new int[H];
             RebuildWaterTables();
@@ -50,12 +68,13 @@ namespace DigitalTrees.Sim
             C.TreeId[ci] = tree; C.Gene[ci] = (byte)gene; C.IsBud[ci] = (byte)(bud ? 1 : 0);
             C.Energy[ci] = energy; C.Sleep[ci] = 0; C.X[ci] = (short)x; C.Y[ci] = (short)y;
             C.Alive[ci] = true; C.Income[ci] = 0; C.BirthTick[ci] = Tick;
-            bool root = y < T.Height[x];                                            // §17.1: рельеф статичен
+            C.EStart[ci] = energy; C.LightIn[ci] = 0;
+            bool root = y < T.Height[x];                                            // §3.5: рельеф статичен
             C.IsRoot[ci] = (byte)(root ? 1 : 0);
-            C.Anch[ci] = (byte)(ConnectivitySystem.Anchored(this, x, y) ? 1 : 0);   // §18.1
+            C.Anch[ci] = (byte)(ConnectivitySystem.Anchored(this, x, y) ? 1 : 0);   // §10.1
             C.Full[ci] = 0;
             CellAt[y * W + x] = ci; C.RowAdd(ci, y);
-            if (!root) ColCount[x]++;                                               // §22 (4.2): только надземные
+            if (!root) ColCount[x]++;                                               // §4.3: только надземные
             if (Tr.X0[tree] < 0) Tr.X0[tree] = x;                                   // DEVIATION: первая клетка дерева задаёт X0 (Germinate передаёт то же x)
             int h = Tr.Head[tree];
             C.Prev[ci] = -1; C.Next[ci] = h;
@@ -64,9 +83,12 @@ namespace DigitalTrees.Sim
             return ci;
         }
 
-        public void RemoveCell(int ci)
+        /// death = true: удаление считается смертью и пишется в карту смертей (голод, передача, команда 22, облом, отваливание).
+        /// death = false: Detach (команда 21), конец жизни и распад дерева в Seed: клетка не погибла, а ушла в Seed или завершила жизнь.
+        public void RemoveCell(int ci, bool death = true)
         {
             int x = C.X[ci], y = C.Y[ci], t = C.TreeId[ci];
+            if (death) NoteDeath(x, y);
             CellAt[y * W + x] = -1; C.RowRemove(ci, y);
             if (C.IsRoot[ci] == 0) ColCount[x]--;
             int p = C.Prev[ci], n = C.Next[ci];
@@ -77,6 +99,25 @@ namespace DigitalTrees.Sim
             else if (!NoDirty) MarkDirty(t);
         }
 
+        void NoteDeath(int x, int y)
+        {
+            int p = y * W + x;
+            float h = DeathHeat[p];
+            if (h > 0f)
+            {
+                int d = Tick - DeathTick[p];
+                if (d > 0) h *= (float)Math.Exp(-d / (double)Math.Max(1, DeathWindow));
+            }
+            DeathHeat[p] = h + 1f; DeathTick[p] = Tick;
+        }
+
+        /// Копирует энергии живых клеток в C.EStart (режим «Δ энергии»).
+        public void SnapshotEnergy()
+        {
+            var c = C; int n = c.High;
+            for (int i = 0; i < n; i++) if (c.Alive[i]) c.EStart[i] = c.Energy[i];
+        }
+
         void MarkDirty(int t)
         {
             if (Tr.Dirty[t]) return;
@@ -85,7 +126,7 @@ namespace DigitalTrees.Sim
             DirtyList[DirtyN++] = t;
         }
 
-         // ---------- вода (§17.4) ----------
+        // ---------- вода (§5.1) ----------
 
         /// Таблицы по y = 0…H−1. Вызывается из конструктора и из Simulation.ApplyLive.
         public void RebuildWaterTables()
@@ -100,16 +141,16 @@ namespace DigitalTrees.Sim
             }
         }
 
-        // ---------- ветер (§16) ----------
+        // ---------- ветер (§6) ----------
 
-        /// §16.1: начальное значение по правилам цели; расходует R только при включённом ветре.
+        /// §6.3: начальное значение по правилам цели; расходует R только при включённом ветре.
         public void InitWind()
         {
             WindStep = 0; WindTicksLeft = 0;
             Wind = P.WindEnabled ? R.NextDouble() + R.NextDouble() - 1.0 : 0.0;
         }
 
-        /// §16.2: шаг 0 тика.
+        /// §6.2: шаг 0 тика (§18).
         public void StepWind()
         {
             if (!P.WindEnabled) { Wind = 0; WindStep = 0; WindTicksLeft = 0; return; }
@@ -126,7 +167,7 @@ namespace DigitalTrees.Sim
             WindStep = (WindTarget - Wind) / t; WindTicksLeft = t;
         }
 
-        // ---------- облом (§18.5): счётчики и окно 100 тиков ----------
+        // ---------- облом (§9.7): счётчики и окно 100 тиков ----------
 
         public void RollBrokenWindow()
         {
@@ -135,6 +176,7 @@ namespace DigitalTrees.Sim
             BrokenRingC[s] = 0; BrokenRingT[s] = 0;
         }
 
+        /// Одно событие «дерево × тик»: дерево с обломом в этом тике считается один раз за тик (Break вызывает по разу на дерево).
         public void AddBroken(int cells, int tree)
         {
             int s = Tick % 100;
@@ -146,7 +188,7 @@ namespace DigitalTrees.Sim
 
         // ---------- Seed ----------
 
-        /// §11.1: lifeLeft случайно в [SeedLifeMin, SeedLifeMax]. Клетка (x,y) должна быть пустой (CellAt == -1).
+        /// §11.4: lifeLeft случайно в [SeedLifeMin, SeedLifeMax]. Клетка (x,y) должна быть пустой (CellAt == -1).
         public int AddSeed(int x, int y, int energy, Genome g)
         {
             int si = S.Alloc();
@@ -170,7 +212,7 @@ namespace DigitalTrees.Sim
             CellAt[ny * W + nx] = -2 - si;
         }
 
-        /// §11.2: Seed от родительского генома; с вероятностью MutationChance геном мутирует (проверка на каждый Seed).
+        /// §11.2–11.3: Seed от родительского генома; с вероятностью MutationChance геном мутирует (проверка на каждый Seed).
         /// Правило: Bud с E < MinSeedEnergy Seed не создаёт ни при каком способе (команда, конец жизни, распад дерева).
         public void SeedFromParent(int x, int y, int energy, Genome parent)
         {
@@ -181,7 +223,7 @@ namespace DigitalTrees.Sim
             AddSeed(x, y, energy, g);
         }
 
-        /// §11.3: ветка выросла в клетку (x,y), где лежало Seed si. Клетка уже занята ростком
+        /// §11.11: ветка выросла в клетку (x,y), где лежало Seed si. Клетка уже занята ростком
         /// (в сетке записан Bud), поэтому Seed удаляется без очистки сетки или сдвигается в случайную
         /// соседнюю Empty-клетку (без Seed). Если таких нет, Seed погибает.
         public void DisplaceSeed(int si, int x, int y)

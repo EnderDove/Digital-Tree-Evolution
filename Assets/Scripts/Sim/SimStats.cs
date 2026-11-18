@@ -2,7 +2,7 @@ using System;
 
 namespace DigitalTrees.Sim
 {
-    /// §15.6: сводка по деревьям. Update() не аллоцирует, UI вызывает его ~4 раза в секунду.
+    /// §20: сводка по деревьям. Update() не аллоцирует, UI вызывает его ~4 раза в секунду.
     public sealed class SimStats
     {
         public const int AgeBins = 16;
@@ -14,8 +14,10 @@ namespace DigitalTrees.Sim
         public readonly int[] AgeHist = new int[AgeBins];
         public readonly double[] PhaseShare = new double[8];   // доли времени фаз 1–8 (нужен Simulation.Profile = true)
         public double Wind, ShortageShare, SupportAvg;          // ветер, доля деревьев с Demand > Supply, средняя ширина опоры
-        public int RootCells, BrokenRecentCells, BrokenRecentTrees;
-        public long BrokenCells, BrokenTrees;                   // облом за прогон; Recent: за последние 100 тиков
+        public int RootCells, BrokenRecentCells, BrokenRecentTrees;   // BrokenRecentTrees: события «дерево × тик» за 100 тиков
+        public long BrokenCells, BrokenTrees;                   // облом за прогон; Recent: за последние 100 тиков (§9.7)
+        // BrokenTrees и BrokenRecentTrees считают события «дерево × тик»: дерево с обломом в тике учитывается один раз за тик,
+        // а то же дерево, ломавшееся в нескольких тиках, учитывается каждый раз. Это не число различных деревьев.
         public long GiveDeaths;
 
         public void Update(Simulation s)

@@ -2,6 +2,7 @@ using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using DigitalTrees.Sim;
 
 namespace DigitalTrees.View
 {
@@ -13,7 +14,8 @@ namespace DigitalTrees.View
         [SerializeField] SimRunner runner;
          [SerializeField] RestartDialog restartDialog;
         [SerializeField] ExitDialog exitDialog;
-        [SerializeField] Button restartNewButton, restartSameButton, stepButton, playButton;
+        [SerializeField] Button restartNewButton, restartSameButton, stepButton, playButton, reseedButton;
+        [SerializeField] LoadGenomeDialog loadGenomeDialog;
         [SerializeField] Button fullscreenButton, exitButton;
         [SerializeField] Image playImage;                       // Image кнопки Play: подсветка акцентом в режиме «идёт»
         [SerializeField] Image playImagePause;
@@ -32,6 +34,7 @@ namespace DigitalTrees.View
         {
             restartNewButton.onClick.AddListener(() => restartDialog.Open(true));
             restartSameButton.onClick.AddListener(() => restartDialog.Open(false));
+            reseedButton.onClick.AddListener(() => loadGenomeDialog.Open(OnReseedPicked));
             stepButton.onClick.AddListener(runner.StepOnce);
             playButton.onClick.AddListener(runner.TogglePause);
             fullscreenButton.onClick.AddListener(() => WindowMode.Toggle());
@@ -44,6 +47,7 @@ namespace DigitalTrees.View
 
             TooltipTrigger.Attach(restartNewButton.gameObject, "Перезапуск с новым зерном (Shift+R)");
             TooltipTrigger.Attach(restartSameButton.gameObject, "Перезапуск с тем же зерном (R)");
+            TooltipTrigger.Attach(reseedButton.gameObject, "Засеять мир геномом из файла: случайные позиции, энергия InitialSeedEnergyMin…Max, Seed мутируют с вероятностью MutationChance");
             TooltipTrigger.Attach(stepButton.gameObject, "Один тик, только на паузе (. или N)");
             TooltipTrigger.Attach(playButton.gameObject, "Пауза / продолжить (Space)");
             TooltipTrigger.Attach(fullscreenButton.gameObject, WindowMode.Hint);
@@ -62,6 +66,8 @@ namespace DigitalTrees.View
             runner.SetTicksPerFrame(Mathf.RoundToInt(Mathf.Pow(10f, v)));
             fromSlider = false;
         }
+
+        void OnReseedPicked(Genome g, string name) { runner.Reseed(g, name); }
 
         void OnInput(string s)
         {

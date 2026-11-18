@@ -1,10 +1,10 @@
 namespace DigitalTrees.Sim
 {
-    /// Фазы 5–6 (§9, §21): старение и конец жизни дерева (§10.3); статистики деревьев (§7.2) и данные устойчивости (§18).
+    /// Фазы 5–6 (§18): старение и конец жизни дерева (§10.4); статистики деревьев (§7.2) и данные устойчивости (§9).
     public static class LifeSystem
     {
         /// age++; при age ≥ MaxAge: каждая надземная Bud → Seed с текущей энергией (порог MinSeedEnergy применяет SeedFromParent),
-        /// всё остальное (в том числе подземные Bud) удаляется, дерево удаляется.
+        /// всё остальное (в том числе подземные Bud) удаляется, дерево удаляется (§10.4). Смертью в карте смертей не считается.
         public static void Age(World w)
         {
             var Tr = w.Tr; var C = w.C;
@@ -19,8 +19,8 @@ namespace DigitalTrees.Sim
                 {
                     int next = C.Next[ci];
                     int x = C.X[ci], y = C.Y[ci], e = C.Energy[ci];
-                    bool bud = C.IsBud[ci] != 0 && C.IsRoot[ci] == 0;   // §17.3: подземные Bud Seed не дают
-                    w.RemoveCell(ci);                                    // последняя клетка освободит дерево
+                    bool bud = C.IsBud[ci] != 0 && C.IsRoot[ci] == 0;   // §10.4: подземные Bud Seed не дают
+                    w.RemoveCell(ci, false);                             // последняя клетка освободит дерево
                     if (bud) w.SeedFromParent(x, y, e, g);
                     ci = next;
                 }
@@ -28,13 +28,36 @@ namespace DigitalTrees.Sim
             w.NoDirty = false;
         }
 
-        /// 6a: масса и энергия по всем клеткам, высота по надземным (§7.2), нагрузка, опора, CoM, lean, margin (§18).
+        /// 6a: масса и энергия по всем клеткам, высота по надземным (§7.2), нагрузка, опора, CoM, lean, margin (§9.2).
+        /// Один проход по клеткам с локальными ссылками на массивы (внутри нет Alloc). Эквивалентно Recompute для каждого дерева
+        /// (проверка: SelfTest.OptStats).
         public static void Stats(World w)
         {
             var Tr = w.Tr; var C = w.C;
             bool stab = w.P.StabilityEnabled;
             for (int t = 0; t < Tr.High; t++) if (Tr.Alive[t]) Reset(Tr, t);
-            for (int i = 0; i < C.High; i++) if (C.Alive[i]) Add(w, i, stab);
+
+            int W = w.W, n = C.High;
+            bool[] alive = C.Alive; int[] treeId = C.TreeId, energy = C.Energy;
+            byte[] isRoot = C.IsRoot, anch = C.Anch; short[] xs = C.X, ys = C.Y;
+            int[] mass = Tr.Mass, height = Tr.Height, y0 = Tr.Y0, x0 = Tr.X0, sumDx = Tr.SumDx, loadN = Tr.LoadN, supMin = Tr.SupMin, supMax = Tr.SupMax;
+            long[] tEnergy = Tr.Energy;
+            for (int i = 0; i < n; i++)
+            {
+                if (!alive[i]) continue;
+                int t = treeId[i];
+                mass[t]++; tEnergy[t] += energy[i];
+                bool root = isRoot[i] != 0;
+                if (!root) { int h = ys[i] - y0[t] + 1; if (h > height[t]) height[t] = h; }
+                if (!stab) continue;
+                int dx = StabilitySystem.Dx(xs[i], x0[t], W);
+                if (!root) { sumDx[t] += dx; loadN[t]++; }
+                if (anch[i] != 0)
+                {
+                    if (dx < supMin[t]) supMin[t] = dx;
+                    if (dx > supMax[t]) supMax[t] = dx;
+                }
+            }
             for (int t = 0; t < Tr.High; t++) if (Tr.Alive[t]) Finish(w, t, stab);
         }
 

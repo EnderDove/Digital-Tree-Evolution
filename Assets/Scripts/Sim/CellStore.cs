@@ -2,14 +2,16 @@ using System;
 
 namespace DigitalTrees.Sim
 {
-    /// §14.2, §14.3: клетки как структура массивов + free-list + списки клеток по строкам.
+    /// §21.3: клетки как структура массивов + free-list + списки клеток по строкам.
     /// Массивы растут удвоением: нигде не кэшировать ссылки на них поперёк вызовов, которые могут добавить клетку.
+    /// LightIn: L на входе в клетку (до её собственного уменьшения), пишет LightSystem; нужен режиму просмотра «Аттенюация».
+    /// EStart: энергия на начало тика, пишется только при World.TrackDelta (режим просмотра «Δ энергии») и в AddCell.
     public sealed class CellStore
     {
-        public int[] TreeId, Energy, Income, BirthTick, Prev, Next, Visit, PosInRow;
+        public int[] TreeId, Energy, Income, BirthTick, Prev, Next, Visit, PosInRow, EStart;
         public byte[] Gene, IsBud, IsRoot, Anch, Full;
         public ushort[] Sleep;
-        public short[] X, Y;
+        public short[] X, Y, LightIn;
         public bool[] Alive;
         public int High, Count;
         public int RowMin = int.MaxValue, RowMax = -1;
@@ -21,10 +23,10 @@ namespace DigitalTrees.Sim
         {
             Rows = new int[h][]; RowCount = new int[h];
             TreeId = new int[cap]; Energy = new int[cap]; Income = new int[cap]; BirthTick = new int[cap];
-            Prev = new int[cap]; Next = new int[cap]; Visit = new int[cap]; PosInRow = new int[cap];
+            Prev = new int[cap]; Next = new int[cap]; Visit = new int[cap]; PosInRow = new int[cap]; EStart = new int[cap];
             Gene = new byte[cap]; IsBud = new byte[cap]; Sleep = new ushort[cap];
             IsRoot = new byte[cap]; Anch = new byte[cap]; Full = new byte[cap];
-            X = new short[cap]; Y = new short[cap]; Alive = new bool[cap];
+            X = new short[cap]; Y = new short[cap]; LightIn = new short[cap]; Alive = new bool[cap];
             free = new int[256];
         }
 
@@ -37,6 +39,7 @@ namespace DigitalTrees.Sim
             Array.Resize(ref IsBud, n); Array.Resize(ref Sleep, n); Array.Resize(ref X, n);
             Array.Resize(ref Y, n); Array.Resize(ref Alive, n);
             Array.Resize(ref IsRoot, n); Array.Resize(ref Anch, n); Array.Resize(ref Full, n);
+            Array.Resize(ref EStart, n); Array.Resize(ref LightIn, n);
         }
 
         public int Alloc()
@@ -71,7 +74,7 @@ namespace DigitalTrees.Sim
             r[p] = last; PosInRow[last] = p;
         }
 
-        /// §14.3: сжать границы занятых строк (пустые строки пропускаются).
+        /// §21.3: сжать границы занятых строк (пустые строки пропускаются).
         public void ShrinkRowBounds()
         {
             while (RowMax >= 0 && RowCount[RowMax] == 0) RowMax--;

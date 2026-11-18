@@ -14,14 +14,13 @@ namespace DigitalTrees.View
         [SerializeField] SimRunner runner;
         [SerializeField] Image dot;
         [SerializeField] TMP_Text text;
-        [SerializeField] RectTransform legendRoot;     // HorizontalLayoutGroup; элементы легенды создаются из кода
+
 
         readonly StringBuilder sb = new StringBuilder(192);
         float timer = 1f;
         Color32 dotColor = UiTheme.TextDim;
         bool pulse;
-
-        void Start() { BuildLegend(); }
+        
 
         void Update()
         {
@@ -70,39 +69,6 @@ namespace DigitalTrees.View
             b.Append("ветер ").Append(v < 0 ? '-' : '+').Append((char)('0' + a / 100)).Append(',')
              .Append((char)('0' + a / 10 % 10)).Append((char)('0' + a % 10)).Append(' ')
              .Append(v < 0 ? ArrowL : v > 0 ? ArrowR : "·");
-        }
-
-        /// §15.9: цветной квадрат 10×10 и подпись для каждого типа клетки.
-        void BuildLegend()
-        {
-            AddLegend("Empty", UiTheme.Empty);
-            AddLegend("Ground", UiTheme.Ground);
-            AddLegend("Bud", UiTheme.Bud);
-            AddLegend("Tree", UiTheme.Tree);
-            AddLegend("Root", UiTheme.Root);
-            AddLegend("Seed", UiTheme.Seed);
-        }
-
-        void AddLegend(string name, Color32 color)
-        {
-            var item = new GameObject(name, typeof(RectTransform), typeof(HorizontalLayoutGroup));
-            item.transform.SetParent(legendRoot, false);
-            var hl = item.GetComponent<HorizontalLayoutGroup>();
-            hl.spacing = 4f; hl.childAlignment = TextAnchor.MiddleLeft;
-            hl.childControlWidth = true; hl.childControlHeight = true;
-            hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
-
-            var sw = new GameObject("Swatch", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
-            sw.transform.SetParent(item.transform, false);
-            sw.GetComponent<Image>().color = color;
-            var le = sw.GetComponent<LayoutElement>();
-            le.preferredWidth = 10f; le.preferredHeight = 10f;
-
-            var lb = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-            lb.transform.SetParent(item.transform, false);
-            var t = lb.GetComponent<TextMeshProUGUI>();
-            t.font = text.font; t.fontSize = text.fontSize; t.color = UiTheme.TextDim; t.raycastTarget = false;
-            t.SetText(name);
         }
     }
 }

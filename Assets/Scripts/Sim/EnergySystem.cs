@@ -1,6 +1,6 @@
 namespace DigitalTrees.Sim
 {
-    /// Фазы 2–3 (§4.4, §9.2–9.3): начисление энергии и голодная смерть.
+    /// Фазы 2–3 (§8.1, §8.3): начисление энергии и голодная смерть. Simulation.Step начисляет энергию внутри TransferSystem.AccrueApply; Accrue остаётся эталоном для тестов.
     public static class EnergySystem
     {
         /// E ← E + income − Upkeep у всех клеток одновременно (спящие тоже платят).

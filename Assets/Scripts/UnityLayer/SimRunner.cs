@@ -142,7 +142,11 @@ namespace DigitalTrees.View
         }
 
         /// Правка поля П или внешнее изменение Edit: только обновить подписчиков.
-        public void NotifyParamsChanged() { if (ParamsChanged != null) ParamsChanged(); }
+        public void NotifyParamsChanged()
+        {
+            if (map != null) map.InvalidateBackgrounds();       // фоны режимов зависят от LightMax, LevelStep, воды
+            if (ParamsChanged != null) ParamsChanged();
+        }
 
         /// §15.3, §15.12. newSeed: перегенерировать TerrainSeed и RngSeed. saveParams: записать Edit в params.json.
         /// Камера не трогается (§15.1): MapCamera сбрасывает вид только при смене размера карты.
@@ -173,6 +177,16 @@ namespace DigitalTrees.View
             if (ok) { toaster.Info("Создан Seed"); renderNow = true; }
             else toaster.Error("Клетка занята: Seed не создан");
             return ok;
+        }
+
+        /// §17.2: засев мира геномом из файла (Simulation.Reseed): случайные столбцы, энергия из InitialSeedEnergyMin…Max,
+        /// мутация с вероятностью MutationChance, новый цвет у каждого Seed. Только между тиками.
+        public void Reseed(Genome g, string name)
+        {
+            int n = Sim.Reseed(g);
+            renderNow = true;
+            if (n > 0) toaster.Info("Засев: " + n + " Seed, геном " + name);
+            else toaster.Error("Засев: не нашлось свободных клеток");
         }
 
         public void SaveParams()

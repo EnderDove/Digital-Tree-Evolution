@@ -2,7 +2,7 @@ using System;
 
 namespace DigitalTrees.Sim
 {
-    /// Фаза 8 (§9, §14.3): обход строк сверху вниз, внутри строки случайно; каждая живая клетка выполняет §6.3.
+    /// Фаза 8 (§18, §12.5): обход строк сверху вниз, внутри строки случайно; каждая живая клетка выполняет §12.4.
     public static class GenomeSystem
     {
         public static void Step(World w)
@@ -15,7 +15,7 @@ namespace DigitalTrees.Sim
                 if (n == 0) continue;
                 if (w.Scratch.Length < n) Array.Resize(ref w.Scratch, Math.Max(n, w.Scratch.Length * 2));
                 Array.Copy(C.Rows[y], w.Scratch, n);        // список строки меняется по ходу: работаем с копией
-                w.R.Shuffle(w.Scratch, 0, n);
+                w.R.Shuffle(w.Scratch, 0, n);               // ГСЧ расходуется всегда: порядок и детерминизм не меняются
                 for (int k = 0; k < n; k++)
                 {
                     int ci = w.Scratch[k];
@@ -26,13 +26,17 @@ namespace DigitalTrees.Sim
             }
         }
 
-        /// §6.3: сон; условие строки g; истинно → команда, ложно → Bud растёт по своей строке.
+        /// §12.4: сон; условие строки g; истинно → команда, ложно → Bud растёт по своей строке.
+        /// Tree и Root в строке из Genome.TreeIdleRows ничего не делают при любом исходе условия (и условие без ГСЧ),
+        /// поэтому условие не вычисляется.
         static void Exec(World w, int ci)
         {
             var C = w.C;
             if (C.Sleep[ci] > 0) { C.Sleep[ci]--; return; }
             int g = C.Gene[ci], b = g * Genome.Cols;
-            byte[] D = w.Tr.Gen[C.TreeId[ci]].D;
+            Genome gen = w.Tr.Gen[C.TreeId[ci]];
+            if (C.IsBud[ci] == 0 && ((gen.TreeIdleRows >> g) & 1) != 0) return;
+            byte[] D = gen.D;
             if (Conditions.Eval(w, ci, D[b + 4], D[b + 5])) Commands.Run(w, ci, D[b + 6], D[b + 7]);
             else if (C.IsBud[ci] != 0) Growth.Grow(w, ci, g);
         }

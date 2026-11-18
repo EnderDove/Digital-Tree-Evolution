@@ -5,11 +5,11 @@ namespace DigitalTrees.Sim
     /// §10.2: связность деревьев. Проверяются только деревья, где кто-то умер или отделился (Dirty).
     public static class ConnectivitySystem
     {
-        /// Клетка закреплена, если хотя бы один из 4 соседей это Ground (с замыканием по x).
+        /// §10.1: клетка закреплена, если хотя бы один из 4 соседей это Ground (с замыканием по x), либо сама в рельефе.
         /// Граница мира сама клетку не закрепляет: сосед вне карты не считается Ground.
         public static bool Anchored(World w, int x, int y)
         {
-            if (y < w.T.Height[x]) return true;             // §18.1: сама внутри рельефа (корень)
+            if (y < w.T.Height[x]) return true;             // §10.1: сама внутри рельефа (Root, Rootlet)
             for (int d = 0; d < 4; d++)
             {
                 int ny = y + Dir.DY[d];
@@ -36,6 +36,10 @@ namespace DigitalTrees.Sim
             w.NoDirty = false;
         }
 
+        /// Заливка по своим клеткам (включая Root и Rootlet) от НАДЗЕМНЫХ закреплённых клеток. Всё, до чего заливка
+        /// не дошла, удаляется: отвалившаяся крона и корни, потерявшие связь с надземной частью (иначе они
+        /// продолжали бы поставлять воду, §5.3). Любая надземная клетка рядом с корнем закреплена сама (сосед в рельефе),
+        /// поэтому корни, прилегающие к стволу, всегда достижимы.
         static void CheckTree(World w, int t)
         {
             var C = w.C; var Tr = w.Tr; int W = w.W, H = w.H;
@@ -43,10 +47,15 @@ namespace DigitalTrees.Sim
             if (w.Stack.Length < need) Array.Resize(ref w.Stack, Math.Max(need, w.Stack.Length * 2));
             int[] st = w.Stack;
             int stamp = ++w.VisitStamp, sp = 0;
+            bool anyAnch = false;
 
             for (int ci = Tr.Head[t]; ci >= 0; ci = C.Next[ci])
-                if (C.Anch[ci] != 0) { C.Visit[ci] = stamp; st[sp++] = ci; }
-            if (sp == 0) { Dissolve(w, t); return; }
+                if (C.Anch[ci] != 0)
+                {
+                    anyAnch = true;
+                    if (C.IsRoot[ci] == 0) { C.Visit[ci] = stamp; st[sp++] = ci; }
+                }
+            if (sp == 0) { Dissolve(w, t, !anyAnch); return; }
 
             int held = sp;
             while (sp > 0)
@@ -65,7 +74,7 @@ namespace DigitalTrees.Sim
             }
             if (held == Tr.Cells[t]) return;
 
-            // не держатся: отваливаются, энергия сгорает
+            // не держатся: отваливаются, энергия сгорает (Seed не создаются, §10.5)
             for (int ci = Tr.Head[t]; ci >= 0;)
             {
                 int next = C.Next[ci];
@@ -74,16 +83,18 @@ namespace DigitalTrees.Sim
             }
         }
 
-        /// Дерево без единой закреплённой клетки исчезает целиком; его Bud становятся Seed (§10.2, §11.2).
-        static void Dissolve(World w, int t)
+        /// Дерево без надземных закреплённых клеток исчезает целиком (§10.3).
+        /// seeds = true (нет ни одной закреплённой клетки): надземные Bud становятся Seed (§10.3, §11.2).
+        /// seeds = false (закреплены только Root и Rootlet): крона оторвана, поэтому Seed не создаются (§10.5).
+        static void Dissolve(World w, int t, bool seeds)
         {
             var C = w.C; var g = w.Tr.Gen[t];               // после удаления последней клетки Gen обнулится
             for (int ci = w.Tr.Head[t]; ci >= 0;)
             {
                 int next = C.Next[ci];
                 int x = C.X[ci], y = C.Y[ci], e = C.Energy[ci];
-                bool bud = C.IsBud[ci] != 0 && C.IsRoot[ci] == 0;
-                w.RemoveCell(ci);
+                bool bud = seeds && C.IsBud[ci] != 0 && C.IsRoot[ci] == 0;
+                w.RemoveCell(ci, !bud);                     // Bud, ушедшая в Seed, смертью не считается
                 if (bud) w.SeedFromParent(x, y, e, g);
                 ci = next;
             }
