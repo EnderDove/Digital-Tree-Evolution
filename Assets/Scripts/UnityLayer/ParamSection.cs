@@ -17,14 +17,17 @@ namespace DigitalTrees.View
 
         string key;
         bool collapsed;
+        Action onFirstExpand;
+        bool expandedOnce;
 
         public RectTransform Content { get { return content; } }
 
-        public void Init(string sectionName, Action onReset)
+        public void Init(string sectionName, Action onReset, Action onFirstExpand)
         {
             key = "dt.sec." + sectionName;
             title.SetText(sectionName);
-            collapsed = PlayerPrefs.GetInt(key, 0) != 0;
+            this.onFirstExpand = onFirstExpand;
+            collapsed = PlayerPrefs.GetInt(key, 1) != 0;     // по умолчанию свёрнута
             header.onClick.AddListener(Toggle);
             resetButton.Confirmed += onReset;
             Apply();
@@ -43,6 +46,11 @@ namespace DigitalTrees.View
         void Apply()
         {
             content.gameObject.SetActive(!collapsed);
+            if (!collapsed && !expandedOnce)
+            {
+                expandedOnce = true;
+                if (onFirstExpand != null) onFirstExpand();   // ParamsTab достраивает строки
+            }
             chevron.SetText(collapsed ? ">" : "v");
             LayoutRebuilder.MarkLayoutForRebuild((RectTransform)transform);
         }

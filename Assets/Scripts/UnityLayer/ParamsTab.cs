@@ -18,7 +18,16 @@ namespace DigitalTrees.View
         [SerializeField] GameObject pendingBanner;       // «Есть изменённые поля П: применятся при перезапуске»
         [SerializeField] ConfirmButton resetAllButton;   // внизу вкладки, вне прокрутки
 
+        sealed class SectionData
+        {
+            public string Name; public ParamSection View;
+            public readonly List<FieldInfo> Fields = new List<FieldInfo>();
+            public readonly List<ParamAttribute> Attrs = new List<ParamAttribute>();
+        }
         readonly List<ParamRow> rows = new List<ParamRow>();
+        readonly List<SectionData> sections = new List<SectionData>();
+        readonly List<FieldInfo> fields = new List<FieldInfo>();
+        readonly List<ParamAttribute> attrs = new List<ParamAttribute>();
 
         void Awake()
         {
@@ -36,48 +45,57 @@ namespace DigitalTrees.View
 
         void Build()
         {
-            var names = new List<string>();
-            var sections = new List<ParamSection>();
             foreach (FieldInfo f in typeof(SimParams).GetFields(BindingFlags.Public | BindingFlags.Instance))
             {
                 var a = (ParamAttribute)Attribute.GetCustomAttribute(f, typeof(ParamAttribute));
                 if (a == null) continue;
-                int si = names.IndexOf(a.Section);
-                if (si < 0)
-                {
-                    var sec = Instantiate(sectionPrefab, contentRoot, false);
-                    string secName = a.Section;
-                    sec.Init(secName, () => ResetRows(secName));
-                    names.Add(secName); sections.Add(sec); si = names.Count - 1;
-                }
-                var row = Instantiate(rowPrefab, sections[si].Content, false);
-                row.Init(runner, toaster, f, a);
+                fields.Add(f); attrs.Add(a);
+                SectionData sd = null;
+                for (int i = 0; i < sections.Count; i++) if (sections[i].Name == a.Section) { sd = sections[i]; break; }
+                if (sd == null) { sd = new SectionData { Name = a.Section }; sections.Add(sd); }
+                sd.Fields.Add(f); sd.Attrs.Add(a);
+            }
+            for (int i = 0; i < sections.Count; i++)          // вторым проходом: Init может сразу достроить раскрытую секцию
+            {
+                var sd = sections[i]; string secName = sd.Name;
+                sd.View = Instantiate(sectionPrefab, contentRoot, false);
+                sd.View.Init(secName, () => ResetRows(secName), () => BuildRows(sd));
+            }
+        }
+
+        void BuildRows(SectionData sd)
+        {
+            for (int i = 0; i < sd.Fields.Count; i++)
+            {
+                var row = Instantiate(rowPrefab, sd.View.Content, false);
+                row.Init(runner, toaster, sd.Fields[i], sd.Attrs[i]);
                 rows.Add(row);
             }
-            for (int i = 0; i < sections.Count; i++) sections[i].Finish();
+            sd.View.Finish();
         }
 
         void RefreshAll()
         {
+            for (int i = 0; i < rows.Count; i++) rows[i].Refresh();
             bool any = false;
-            for (int i = 0; i < rows.Count; i++) { rows[i].Refresh(); any |= rows[i].IsPending; }
+            if (runner.Sim != null)
+                for (int i = 0; i < fields.Count && !any; i++)
+                    if (!attrs[i].Live && !fields[i].GetValue(runner.Edit).Equals(fields[i].GetValue(runner.Sim.P))) any = true;
             pendingBanner.SetActive(any);
         }
 
-        void ResetAll() { ResetRows(null); }
+        void ResetAll() { }
 
         /// section = null: вся вкладка. Л применяются сразу, П ждут перезапуска.
         void ResetRows(string section)
         {
             var d = new SimParams();
-            for (int i = 0; i < rows.Count; i++)
+            for (int i = 0; i < fields.Count; i++)
             {
-                var r = rows[i];
-                if (section != null && r.Section != section) continue;
-                r.Field.SetValue(runner.Edit, r.Field.GetValue(d));
+                if (section != null && attrs[i].Section != section) continue;
+                fields[i].SetValue(runner.Edit, fields[i].GetValue(d));
             }
-            runner.ApplyLive();                              // копирует Л в активные параметры и зовёт ParamsChanged
-            toaster.Info(section == null ? "Параметры сброшены к умолчанию" : "Секция сброшена: " + section);
+            runner.ApplyLive();
         }
     }
 }

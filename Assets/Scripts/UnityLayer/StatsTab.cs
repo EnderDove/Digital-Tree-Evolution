@@ -14,7 +14,7 @@ namespace DigitalTrees.View
     {
         const int Wd = 34;
         static readonly string[] PhaseNames =
-            { "1 свет, ветер, вода", "2 энергия", "3 голодная смерть", "4 связность, обломы", "5 старение", "6 статистика", "7 Seed", "8 геномы + связность" };
+            { "1 свет ветер вода", "2 энергия", "3 голодная смерть", "4 связность, обломы", "5 старение", "6 статистика", "7 Seed", "8 геномы" };
 
         [SerializeField] SimRunner runner;
         [SerializeField] TMP_Text summary;
@@ -67,13 +67,6 @@ namespace DigitalTrees.View
             LineDec("возраст средний", s.AgeAvg);
             LineDec("тики/с", runner.TicksPerSecond);
             LineDec2("ветер", s.Wind);
-            Line("корневых клеток", s.RootCells);
-            LineDec("дефицит воды, % деревьев", s.ShortageShare * 100.0);
-            LineDec("средняя ширина опоры", s.SupportAvg);
-            Line("облом клеток, всего", s.BrokenCells);
-            Line("событий облома деревьев, всего", s.BrokenTrees);
-            Line("облом клеток за 100 тиков", s.BrokenRecentCells);
-            Line("событий облома деревьев за 100 тиков", s.BrokenRecentTrees);
             summary.SetText(sb);
 
             int ma = runner.Sim.P.MaxAge;
