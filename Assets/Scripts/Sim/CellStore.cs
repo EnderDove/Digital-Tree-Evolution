@@ -17,7 +17,7 @@ namespace DigitalTrees.Sim
         public int RowMin = int.MaxValue, RowMax = -1;
         public readonly int[][] Rows;
         public readonly int[] RowCount;
-        int[] free; int freeN;
+        public int[] free; public int freeN;
 
         public CellStore(int h, int cap)
         {

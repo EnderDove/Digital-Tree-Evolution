@@ -41,6 +41,15 @@ namespace DigitalTrees.Sim
 
         public bool Chance(double p) { return NextDouble() < p; }
 
+        /// Хеш состояния генератора (для FullHash). Случайные числа не расходует.
+        public ulong StateHash()
+        {
+            ulong h = 14695981039346656037UL;
+            h = (h ^ s0) * 1099511628211UL; h = (h ^ s1) * 1099511628211UL;
+            h = (h ^ s2) * 1099511628211UL; h = (h ^ s3) * 1099511628211UL;
+            return h;
+        }
+
         /// Фишер-Йетс по a[start .. start+n)
         public void Shuffle(int[] a, int start, int n)
         {

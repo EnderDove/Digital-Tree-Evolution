@@ -2,7 +2,7 @@ using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using DigitalTrees.Sim;
+using DigitalTrees.SimNative;
 
 namespace DigitalTrees.View
 {
@@ -93,7 +93,7 @@ namespace DigitalTrees.View
             if (tickTimer >= TickUiPeriod)                        // не чаще 30 раз в секунду
             {
                 tickTimer = 0f;
-                long t = sim.Tick;
+                long t = runner.Tick;
                 if (t != lastTick)
                 {
                     lastTick = t;

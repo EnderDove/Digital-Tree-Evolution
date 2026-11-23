@@ -12,7 +12,8 @@ namespace DigitalTrees.Sim
         public int[] Energy, Life, Moved, RestAt;
         public Genome[] Gen;
         public int High, Count;
-        int[] free; int freeN;
+        public int[] free; public int freeN;
+
 
         public SeedStore(int cap)
         {

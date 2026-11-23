@@ -16,7 +16,7 @@ namespace DigitalTrees.Sim
         public double[] Com, Lean, Margin;
         public long[] Energy;
         public int High, Count;
-        int[] free; int freeN;
+        public int[] free; public int freeN;
 
         public TreeStore(int cap)
         {

@@ -1,105 +1,104 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
-using DigitalTrees.Sim;
+using DigitalTrees.SimNative;
+using Unity.Collections;
 
 namespace DigitalTrees.View
 {
-    /// §16: цвета растений.
-    ///
-    /// Цвет линии выводится из генома, который растение несёт:
-    ///  • геном без родителя (стартовый, случайный, загруженный): случайный цвет, ГСЧ засеян хешем содержимого генома;
-    ///  • геном с родителем (Genome.Parent, ставит Mutate): если байты те же, цвет родителя; иначе цвет родителя,
-    ///    сдвинутый по §16.3, ГСЧ засеян хешем содержимого потомка.
-    public sealed class TreeColors
+    /// §16: цвета растений по id генома. Правила те же, что раньше:
+    ///  • геном без родителя (стартовый, случайный, загруженный, засев): случайный цвет, ГСЧ засеян хешем байтов;
+    ///  • мутант: байты те же, цвет родителя; иначе цвет родителя, сдвинутый по §16.3 (ГСЧ засеян хешем байтов потомка).
+    /// События от симуляции (id, родитель, same, хеш) обрабатываются в порядке создания на точке синхронизации.
+    /// Таблицы RGB (NativeArray) читает ColorizeJob; растут только на точке синхронизации (джобы не работают).
+    public sealed unsafe class TreeColors : IDisposable
     {
-        sealed class Box { public readonly PlantColor Col; public Box(PlantColor c) { Col = c; } }
+        PlantColor[] cols = new PlantColor[0];
+        bool[] has = new bool[0];
+        NativeArray<uint> treeTab, budTab;
+        int cap;
 
-        readonly ConditionalWeakTable<Genome, Box> table = new ConditionalWeakTable<Genome, Box>();
-        readonly List<Genome> chain = new List<Genome>();
-        Genome[] gen = new Genome[0];
-        uint[] rgbTree = new uint[0], rgbBud = new uint[0];
+        public NativeArray<uint> TreeTable { get { Init(); return treeTab; } }
+        public NativeArray<uint> BudTable { get { Init(); return budTab; } }
 
-        /// Новый мир: кэш по индексам деревьев сбрасывается (цвета геномов в таблице остаются, они привязаны к объектам).
-        public void Reset() { Array.Clear(gen, 0, gen.Length); }
-
-        /// Один раз перед отрисовкой: цвета всех живых деревьев.
-        public void Update(TreeStore Tr)
+        void Init()
         {
-            Fit(Tr.Alive.Length);
+            if (treeTab.IsCreated) return;
+            cap = 1024;
+            treeTab = new NativeArray<uint>(cap, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+            budTab = new NativeArray<uint>(cap, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+            cols = new PlantColor[cap]; has = new bool[cap];
+        }
+
+        /// Новый мир: все слоты недействительны.
+        public void Reset()
+        {
+            Init();
+            Array.Clear(has, 0, cap);
+            for (int i = 0; i < cap; i++) { treeTab[i] = 0; budTab[i] = 0; }
+        }
+
+        public void EnsureCapacity(int n)
+        {
+            Init();
+            if (n <= cap) return;
+            int m = Math.Max(n, cap * 2);
+            var nt = new NativeArray<uint>(m, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+            var nb = new NativeArray<uint>(m, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+            NativeArray<uint>.Copy(treeTab, nt, cap); NativeArray<uint>.Copy(budTab, nb, cap);
+            treeTab.Dispose(); budTab.Dispose(); treeTab = nt; budTab = nb;
+            Array.Resize(ref cols, m); Array.Resize(ref has, m);
+            cap = m;
+        }
+
+        void Set(int id, PlantColor c)
+        {
+            cols[id] = c; has[id] = true; treeTab[id] = c.RgbTree(); budTab[id] = c.RgbBud();
+        }
+
+        /// rec: n записей по 5 int (id, parent, same, hashLo, hashHi) в порядке создания.
+        public void Process(List<int> rec, int n)
+        {
+            Init();
+            for (int k = 0; k < n; k++)
+            {
+                int b = k * GenomeTable.EvStride;
+                int id = rec[b], parent = rec[b + 1];
+                bool same = rec[b + 2] != 0;
+                long hash = ((long)(uint)rec[b + 4] << 32) | (uint)rec[b + 3];
+                EnsureCapacity(id + 1);
+                if (parent < 0 || parent >= cap || !has[parent]) Set(id, PlantColor.Random(new Rng(hash)));
+                else if (same) Set(id, cols[parent]);
+                else Set(id, cols[parent].Shifted(new Rng(hash)));
+            }
+        }
+
+        /// Запасной путь при переполнении очереди событий: деревьям без цвета выдаётся случайный цвет по хешу байтов.
+        public void EnsureTrees(Simulation sim)
+        {
+            Init();
+            SimData* w = sim.D; ref TreeStore Tr = ref w->Tr;
             for (int t = 0; t < Tr.High; t++)
-                if (Tr.Alive[t]) Refresh(Tr, t);
+            {
+                if (!Tr.Alive[t]) continue;
+                int gid = Tr.GenId[t];
+                EnsureCapacity(gid + 1);
+                if (has[gid]) continue;
+                GenomeRec* r = w->G.Rec(gid);
+                Set(gid, PlantColor.Random(new Rng(GenomeOps.Fnv(r->D))));
+            }
         }
 
-        /// Цвет одного дерева (инспектор: дерево могло родиться после последней отрисовки).
-        public void Ensure(TreeStore Tr, int t)
-        {
-            Fit(Tr.Alive.Length);
-            Refresh(Tr, t);
-        }
-
-        /// 0xRRGGBB: Tree и клетки, закрашиваемые цветом растения. Перед вызовом должен пройти Update или Ensure.
-        public uint Tree(int t) { return rgbTree[t]; }
+        /// 0xRRGGBB: Tree и клетки, закрашиваемые цветом растения.
+        public uint Tree(int id) { return (uint)id < (uint)cap && has[id] ? treeTab[id] : 0x808080u; }
 
         /// 0xRRGGBB: Bud (тот же оттенок и насыщенность, светлота 92 %).
-        public uint Bud(int t) { return rgbBud[t]; }
+        public uint Bud(int id) { return (uint)id < (uint)cap && has[id] ? budTab[id] : 0xB0B0B0u; }
 
-        void Fit(int n)
+        public void Dispose()
         {
-            if (gen.Length >= n) return;
-            int m = Math.Max(n, gen.Length * 2);
-            Array.Resize(ref gen, m); Array.Resize(ref rgbTree, m); Array.Resize(ref rgbBud, m);
-        }
-
-        void Refresh(TreeStore Tr, int t)
-        {
-            var g = Tr.Gen[t];
-            if (ReferenceEquals(gen[t], g)) return;
-            var c = Resolve(g).Col;
-            gen[t] = g; rgbTree[t] = c.RgbTree(); rgbBud[t] = c.RgbBud();
-        }
-
-        /// Цвет генома. Цепочка предков обходится циклом (без рекурсии), у учтённых геномов Parent обнуляется.
-        Box Resolve(Genome g)
-        {
-            Box known;
-            if (table.TryGetValue(g, out known)) return known;
-
-            chain.Clear();
-            Box pb = null;                                  // цвет родителя самого старого генома цепочки
-            for (var c = g; c != null; c = c.Parent)
-            {
-                if (table.TryGetValue(c, out pb)) break;
-                chain.Add(c);
-            }
-
-            for (int i = chain.Count - 1; i >= 0; i--)      // от старого к новому
-            {
-                var c = chain[i]; var p = c.Parent;
-                Box nb;
-                if (p == null || pb == null) nb = new Box(PlantColor.Random(new Rng(Hash(c.D))));
-                else if (SameBytes(c.D, p.D)) nb = pb;
-                else nb = new Box(pb.Col.Shifted(new Rng(Hash(c.D))));
-                table.Add(c, nb);
-                c.Parent = null;                            // предки больше не нужны: цвет уже записан
-                pb = nb;
-            }
-            chain.Clear();
-            return pb;
-        }
-
-        static bool SameBytes(byte[] a, byte[] b)
-        {
-            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
-            return true;
-        }
-
-        /// FNV-1a по байтам генома.
-        static long Hash(byte[] d)
-        {
-            ulong h = 14695981039346656037UL;
-            for (int i = 0; i < d.Length; i++) { h ^= d[i]; h *= 1099511628211UL; }
-            return (long)h;
+            if (treeTab.IsCreated) treeTab.Dispose();
+            if (budTab.IsCreated) budTab.Dispose();
+            cap = 0;
         }
     }
 }

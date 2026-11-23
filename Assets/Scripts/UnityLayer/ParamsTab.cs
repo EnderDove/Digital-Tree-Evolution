@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using DigitalTrees.Sim;
+using DigitalTrees.SimNative;
 using UnityEngine;
 
 namespace DigitalTrees.View

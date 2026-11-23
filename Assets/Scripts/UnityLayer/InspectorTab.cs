@@ -1,16 +1,14 @@
 using System.Globalization;
 using System.Text;
-using DigitalTrees.Sim;
+using DigitalTrees.SimNative;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace DigitalTrees.View
 {
-    /// §15.7: вкладка «Инспектор». Скрипт стоит на ВСЕГДА активном объекте: клики по карте
-    /// обрабатываются и при скрытой вкладке (клик переключает панель на «Инспектор»).
-    /// Выбор клетки дерева привязан к координатам, выбор Seed следует за семенем, пока оно падает.
-    /// Содержимое обновляется 4 раза в секунду; смена типа клетки перестраивает карточку.
+    /// §15.7: вкладка «Инспектор». Скрипт стоит на ВСЕГДА активном объекте (клики по карте работают и при скрытой вкладке).
+    /// Данные берутся из runner.Insp (снимок, заполняется на точке синхронизации: 4 раза в секунду и по клику).
     public sealed class InspectorTab : MonoBehaviour
     {
         [SerializeField] SimRunner runner;
@@ -21,27 +19,27 @@ namespace DigitalTrees.View
         [SerializeField] SaveGenomeDialog saveDialog;
         [SerializeField] LoadGenomeDialog loadDialog;
 
-        [SerializeField] GameObject placeholder;        // «Кликните по клетке карты»
-        [SerializeField] GameObject card;               // вся карточка
-        [SerializeField] Image kindDot;                 // точка типа клетки (§15.9)
+        [SerializeField] GameObject placeholder;
+        [SerializeField] GameObject card;
+        [SerializeField] Image kindDot;
         [SerializeField] TMP_Text title, info;
         [SerializeField] GenomeTableView table;
-        [SerializeField] GameObject genomeActions;      // группа для Tree / Bud / Seed
+        [SerializeField] GameObject genomeActions;
         [SerializeField] Button saveButton, copyButton;
-        [SerializeField] GameObject emptyActions;       // группа для Empty
+        [SerializeField] GameObject emptyActions;
         [SerializeField] TMP_InputField energyInput;
         [SerializeField] Image energyInputBg;
         [SerializeField] Button loadButton, randomButton, createButton;
         [SerializeField] TMP_Text pickedLabel;
 
         readonly StringBuilder tsb = new StringBuilder(96), isb = new StringBuilder(256);
-        readonly Rng uiRng = new Rng(System.DateTime.UtcNow.Ticks);   // отдельный ГСЧ: не трогает детерминизм симуляции
+        Rng uiRng = new Rng(System.DateTime.UtcNow.Ticks);     // отдельный ГСЧ: не трогает детерминизм симуляции
 
         bool has, shownBud;
-        int sx, sy, shown = -1, shownId = -1, shownGene = -2, seedIdx = -1, curTreeId = -1, curGene;
-        Genome shownGenome, picked;
+        int sx, sy, shown = -1, shownId = -1, shownGene = -2, curTreeId = -1, curGene;
+        Genome shownGenome, picked, lastGenome;
+        byte[] lastBytes;
         string pickedName;
-        float timer;
 
         public bool IsOpen { get { return has; } }
 
@@ -56,71 +54,68 @@ namespace DigitalTrees.View
             energyInput.onValueChanged.AddListener(s => energyInputBg.color = UiTheme.Button);
         }
 
-        void OnEnable() { mapCamera.CellClicked += OnCellClicked; runner.Restarted += Close; }
-        void OnDisable() { mapCamera.CellClicked -= OnCellClicked; runner.Restarted -= Close; }
-
-        void Update()
-        {
-            if (!has || !card.activeInHierarchy) return;
-            timer += Time.unscaledDeltaTime;
-            if (timer < 0.25f) return;
-            timer = 0f;
-            Refresh();
-        }
+        void OnEnable() { mapCamera.CellClicked += OnCellClicked; runner.Restarted += Close; runner.InspectUpdated += OnInspect; }
+        void OnDisable() { mapCamera.CellClicked -= OnCellClicked; runner.Restarted -= Close; runner.InspectUpdated -= OnInspect; }
 
         // ---------- выбор и закрытие ----------
 
         void OnCellClicked(int x, int y)
         {
-            if (has && x == sx && y == sy) { Close(); return; }     // повторный клик по той же клетке закрывает
+            if (has && x == sx && y == sy) { Close(); return; }
             sx = x; sy = y; has = true;
-            shown = -1; seedIdx = -1; picked = null; pickedName = null;
+            shown = -1; shownGenome = null; picked = null; pickedName = null;
             map.SetSelection(x, y);
             placeholder.SetActive(false); card.SetActive(true);
-            Refresh();
+            runner.SetInspect(x, y);
+            runner.InspectNow();                    // блокирует главный поток до конца текущей пачки, затем OnInspect
             sidePanel.ShowTab(2);
         }
 
         public void Close()
         {
             if (!has) return;
-            has = false; shown = -1; seedIdx = -1; picked = null; shownGenome = null;
+            has = false; shown = -1; picked = null; shownGenome = null;
+            runner.ClearInspect();
             map.ClearSelection();
             card.SetActive(false); placeholder.SetActive(true);
         }
 
-        // ---------- обновление карточки ----------
+        // ---------- обновление карточки по снимку ----------
 
-        void Refresh()
+        static bool SameBytes(byte[] a, byte[] b)
         {
-            var sim = runner.Sim; var w = sim.World; var C = w.C; var S = w.S; var Tr = w.Tr;
-            int idx; CellKind kind;
-            if (shown == (int)CellKind.Seed && seedIdx >= 0 && seedIdx < S.High && S.Alive[seedIdx] && S.Gen[seedIdx] == shownGenome)
-            {
-                idx = seedIdx; kind = CellKind.Seed;               // следуем за падающим семенем
-                if (S.X[idx] != sx || S.Y[idx] != sy) { sx = S.X[idx]; sy = S.Y[idx]; map.SetSelection(sx, sy); }
-            }
-            else kind = sim.KindAt(sx, sy, out idx);
+            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
+        }
 
-            int id = (kind == CellKind.Tree || kind == CellKind.Bud) ? C.TreeId[idx] : kind == CellKind.Seed ? idx : 0;
-            if ((int)kind != shown || id != shownId)                // содержимое клетки сменилось: перестроить карточку
+        Genome GenomeFor(InspectSnapshot s)
+        {
+            if (!s.HasGenome) return null;
+            if (lastGenome != null && lastBytes != null && SameBytes(s.GenomeBytes, lastBytes)) return lastGenome;
+            lastBytes = (byte[])s.GenomeBytes.Clone();
+            lastGenome = new Genome((byte[])lastBytes.Clone());
+            return lastGenome;
+        }
+
+        void OnInspect()
+        {
+            if (!has || !card.activeInHierarchy) return;
+            var s = runner.Insp; var P = runner.Sim.P;
+            if (s.X != sx || s.Y != sy) { sx = s.X; sy = s.Y; map.SetSelection(sx, sy); }   // следуем за падающим семенем
+            CellKind kind = s.Kind;
+            bool plant = kind == CellKind.Tree || kind == CellKind.Bud;
+            int id = plant ? s.TreeId : kind == CellKind.Seed ? s.Index : 0;
+            if ((int)kind != shown || id != shownId)
             {
                 shown = (int)kind; shownId = id;
                 shownGenome = null; shownGene = -2; shownBud = false;
-                seedIdx = kind == CellKind.Seed ? idx : -1;
                 table.gameObject.SetActive(false);
-                bool own = kind == CellKind.Tree || kind == CellKind.Bud || kind == CellKind.Seed;
+                bool own = plant || kind == CellKind.Seed;
                 genomeActions.SetActive(own);
                 copyButton.gameObject.SetActive(kind != CellKind.Seed);
                 emptyActions.SetActive(kind == CellKind.Empty);
-                // §23.9: точка в шапке карточки растения показывает цвет растения (для Root и Rootlet тоже: связывает корень с линией).
-                // На карте Root и Rootlet рисуются фиксированными коричневыми, цвет растения на них не распространяется.
-                if (kind == CellKind.Tree || kind == CellKind.Bud)
-                {
-                    int dt = C.TreeId[idx];
-                    map.Colors.Ensure(Tr, dt);              // дерево могло родиться после последней отрисовки карты
-                    kindDot.color = MapRenderer.Rgb(kind == CellKind.Bud ? map.Colors.Bud(dt) : map.Colors.Tree(dt));
-                }
+                // §23.9: точка в шапке показывает цвет растения (для Root и Rootlet тоже); на карте они рисуются фиксированными коричневыми.
+                if (plant) kindDot.color = MapRenderer.Rgb(kind == CellKind.Bud ? map.Colors.Bud(s.GenomeId) : map.Colors.Tree(s.GenomeId));
                 else kindDot.color = Dot(kind);
                 if (kind == CellKind.Empty) ResetEmpty();
             }
@@ -132,49 +127,48 @@ namespace DigitalTrees.View
                 case CellKind.Tree:
                 case CellKind.Bud:
                 {
-                    int t = C.TreeId[idx];
-                    g = Tr.Gen[t]; row = C.Gene[idx]; bud = kind == CellKind.Bud;
-                    bool root = C.IsRoot[idx] != 0;
-                    curTreeId = t; curGene = row;
-                    int h = sy - Tr.Y0[t] + 1;
-                    tsb.Append(root ? (bud ? "Rootlet #" : "Root #") : (bud ? "Bud #" : "Tree #")).Append(t)
+                    g = GenomeFor(s); row = s.Gene; bud = kind == CellKind.Bud;
+                    curTreeId = s.TreeId; curGene = row;
+                    tsb.Append(s.IsRoot ? (bud ? "Rootlet #" : "Root #") : (bud ? "Bud #" : "Tree #")).Append(s.TreeId)
                        .Append(" · (").Append(sx).Append(", ").Append(sy).Append(") · ген ").Append(row);
-                    isb.Append("E = "); NumFmt.Group(isb, C.Energy[idx]);
-                    isb.Append("   income = ").Append(C.Income[idx]).Append("   h = ").Append(h);
-                    if (C.Sleep[idx] > 0) isb.Append("   сон ").Append((int)C.Sleep[idx]);
-                    isb.Append("\nage ").Append(Tr.Age[t]).Append(" / ").Append(w.P.MaxAge).Append("   масса ");
-                    NumFmt.Group(isb, Tr.Mass[t]);
-                    isb.Append("\nвысота дерева ").Append(Tr.Height[t]).Append("   энергия дерева ");
-                    NumFmt.Group(isb, Tr.Energy[t]);
-                    isb.Append("\nвода Supply / Demand = ").Append(Tr.Supply[t]).Append(" / ").Append(Tr.Demand[t]);
-                    if (w.P.StabilityEnabled && Tr.SupMax[t] >= Tr.SupMin[t])
+                    isb.Append("E = "); NumFmt.Group(isb, s.Energy);
+                    isb.Append("   income = ").Append(s.Income).Append("   h = ").Append(s.CellH);
+                    if (s.Sleep > 0) isb.Append("   сон ").Append(s.Sleep);
+                    isb.Append("\nage ").Append(s.Age).Append(" / ").Append(P.MaxAge).Append("   масса ");
+                    NumFmt.Group(isb, s.Mass);
+                    isb.Append("\nвысота дерева ").Append(s.TreeHeight).Append("   энергия дерева ");
+                    NumFmt.Group(isb, s.TreeEnergy);
+                    isb.Append("\nвода Supply / Demand = ").Append(s.Supply).Append(" / ").Append(s.Demand);
+                    if (s.HasSupport)
                     {
-                        isb.Append("\nопора [").Append(Tr.SupMin[t]).Append(", ").Append(Tr.SupMax[t]).Append("]   CoM "); Dec2(isb, Tr.Com[t]);
-                        isb.Append("   CoMw "); Dec2(isb, Tr.Com[t] + StabilitySystem.WindShift(w, t));
-                        isb.Append("   запас "); Dec2(isb, Tr.Margin[t]);
+                        isb.Append("\nопора [").Append(s.SupMin).Append(", ").Append(s.SupMax).Append("]   CoM "); Dec2(isb, s.Com);
+                        isb.Append("   CoMw "); Dec2(isb, s.ComW);
+                        isb.Append("   запас "); Dec2(isb, s.Margin);
                     }
                     break;
                 }
                 case CellKind.Seed:
-                    g = S.Gen[idx]; curTreeId = -1; curGene = 0;
-                    tsb.Append("Seed · (").Append(sx).Append(", ").Append(sy).Append(") · E ").Append(S.Energy[idx])
-                       .Append(" · lifeLeft ").Append(S.Life[idx]);
+                    g = GenomeFor(s); curTreeId = -1; curGene = 0;
+                    tsb.Append("Seed · (").Append(sx).Append(", ").Append(sy).Append(") · E ").Append(s.SeedEnergy)
+                       .Append(" · lifeLeft ").Append(s.SeedLife);
                     isb.Append("Строки генома пока не исполнялись (g = 0 начнёт работать после прорастания)");
                     break;
                 case CellKind.Empty:
+                {
                     g = picked;
                     tsb.Append("Empty · (").Append(sx).Append(", ").Append(sy).Append(')');
-                    int lvl = sy / Mathf.Max(1, w.P.LevelStep);
+                    int lvl = sy / Mathf.Max(1, P.LevelStep);
                     isb.Append("Здесь можно создать Seed\nуровень света level = ").Append(lvl)
-                        .Append("   потенциальный приход level·LightMax = ").Append(lvl * w.P.LightMax);
+                        .Append("   потенциальный приход level·LightMax = ").Append(lvl * P.LightMax);
                     createButton.interactable = picked != null;
                     break;
-                default:                                            // Ground: только координаты и рельеф, действий нет
+                }
+                default:
                     tsb.Append("Ground · (").Append(sx).Append(", ").Append(sy).Append(')');
-                    isb.Append("height[x] = ").Append((int)w.T.Height[sx]).Append("   slope[x] = ").Append(w.T.Slope(sx));
-                    isb.Append("\nвода: WaterQ[y] = ").Append(w.WaterQ[sy]).Append("   WaterRate[y] = ").Append(w.WaterRate[sy])
-                        .Append("   корень при перенаселении: ").Append(w.WaterRateCrowded[sy]);
-                    if (!w.P.WaterEnabled) isb.Append("   (вода выключена)");
+                    isb.Append("height[x] = ").Append(s.GroundHeight).Append("   slope[x] = ").Append(s.Slope);
+                    isb.Append("\nвода: WaterQ[y] = ").Append(s.WaterQ).Append("   WaterRate[y] = ").Append(s.WaterRate)
+                        .Append("   корень при перенаселении: ").Append(s.WaterRateCrowded);
+                    if (!P.WaterEnabled) isb.Append("   (вода выключена)");
                     break;
             }
             title.SetText(tsb); info.SetText(isb);
@@ -221,7 +215,6 @@ namespace DigitalTrees.View
             };
         }
 
-        /// Кнопка и горячая клавиша S (§15.11).
         public void SaveCurrent()
         {
             var g = CurrentGenome();
@@ -250,19 +243,18 @@ namespace DigitalTrees.View
             createButton.interactable = picked != null;
         }
 
-        /// Колбэк диалога загрузки (часть 5).
         void OnPicked(Genome g, string name)
         {
             picked = g; pickedName = name;
             pickedLabel.SetText("геном: " + name);
-            if (has) Refresh();
+            if (has) OnInspect();
         }
 
         void OnRandom()
         {
-            picked = Genome.Random(uiRng); pickedName = "случайный";   // §12.2: мутация не применяется
+            picked = Genome.Random(ref uiRng); pickedName = "случайный";
             pickedLabel.SetText("геном: случайный");
-            if (has) Refresh();
+            if (has) OnInspect();
         }
 
         void OnCreate()
@@ -276,8 +268,8 @@ namespace DigitalTrees.View
                 return;
             }
             energyInputBg.color = UiTheme.Button;
-            runner.CreateSeed(sx, sy, e, picked);      // при занятой клетке сам покажет ошибку
-            Refresh();                                  // карточка покажет фактическое содержимое клетки
+            runner.CreateSeed(sx, sy, e, picked);
+            runner.InspectNow();                    // карточка покажет фактическое содержимое клетки
         }
     }
 }

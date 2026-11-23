@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
-using DigitalTrees.Sim;
+using DigitalTrees.SimNative;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -82,7 +82,7 @@ namespace DigitalTrees.View
             }
             ClearAssets();
             dynRight = null;
-            BuildFor(map.Mode, runner.Sim.P, runner.Sim.World.H);
+             BuildFor(map.Mode, runner.Sim.P, runner.Sim.H);
             if (dynRight != null) dynRight.SetText("{0:0}", map.EnergyScale);
         }
 

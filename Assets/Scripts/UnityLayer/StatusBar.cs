@@ -49,11 +49,11 @@ namespace DigitalTrees.View
                   .Append(fps < 15f ? UiTheme.HexError : fps < 30f ? UiTheme.HexWarn : UiTheme.HexDim).Append('>');
                 NumFmt.Group(sb, (long)fps).Append("</color>").Append(Sep);
                 NumFmt.Group(sb, (long)runner.TicksPerSecond).Append(" тик/с").Append(Sep).Append("вымираний ");
-                NumFmt.Group(sb, sim.Extinctions).Append(Sep).Append("деревьев ");
-                NumFmt.Group(sb, sim.World.Tr.Count).Append(" / Seed ");
-                NumFmt.Group(sb, sim.World.S.Count);
+                NumFmt.Group(sb, runner.Stats.Extinctions).Append(Sep).Append("деревьев ");
+                NumFmt.Group(sb, runner.Stats.Trees).Append(" / Seed ");
+                NumFmt.Group(sb, runner.Stats.Seeds);
                 sb.Append(Sep);
-                AppendWind(sb, sim.P.WindEnabled, sim.World.Wind);
+                AppendWind(sb, sim.P.WindEnabled, runner.Stats.Wind);
             }
             text.SetText(sb);
         }

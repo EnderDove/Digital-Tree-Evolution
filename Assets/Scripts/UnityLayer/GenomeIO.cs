@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using DigitalTrees.Sim;
+using DigitalTrees.SimNative;
 using UnityEngine;
 
 namespace DigitalTrees.View
