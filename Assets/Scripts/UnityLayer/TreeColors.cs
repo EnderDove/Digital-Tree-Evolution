@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using DigitalTrees.SimNative;
+using DigitalTrees.Sim;
 using Unity.Collections;
 
 namespace DigitalTrees.View

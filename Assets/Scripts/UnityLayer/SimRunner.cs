@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
-using DigitalTrees.SimNative;
+using DigitalTrees.Sim;
 using Unity.Jobs;
 using UnityEngine;
 #if UNITY_EDITOR
@@ -111,7 +110,7 @@ namespace DigitalTrees.View
         {
             if (!runSelfTest) return;
             string report;
-            bool ok = NativeSelfTest.Run(out report);
+            bool ok = NativeSelfTest.Run(Mathf.PerlinNoise, out report);
             if (ok) Debug.Log(report);
             else { Debug.LogError(report); toaster.Error("NativeSelfTest: есть провалы, подробности в Console"); }
         }
@@ -202,7 +201,7 @@ namespace DigitalTrees.View
                 }
                 if (batchN > cap) batchN = cap;
                 if (batchN < 1) batchN = 1;
-                n = batchN;
+                n = profile ? cap : batchN;
                 if (stopTick > 0) n = Math.Min(n, Math.Max(0, stopTick - Tick));
             }
 
@@ -380,27 +379,25 @@ namespace DigitalTrees.View
             int n = stopTick; stopTick = 0; Paused = true;
             try
             {
-                var pRef = new DigitalTrees.SimRef.SimParams();
-                CopyFields(Sim.P, pRef);
                 var T = Sim.T;
-                var rs = new DigitalTrees.SimRef.Simulation(pRef,
-                    new DigitalTrees.SimRef.Terrain(T.W, T.H, (short[])T.Height.Clone(), T.SensorMax), true);
-                for (int i = 0; i < n; i++) rs.Step();
-                var ca = new ulong[FullHash.Count]; var cb = new ulong[FullHash.Count];
-                FullHash.Compute(Sim, ca, null); DigitalTrees.SimRef.FullHash.Compute(rs, cb, null);
-                string bad = "";
-                for (int k = 0; k < ca.Length; k++) if (ca[k] != cb[k]) bad += (bad.Length > 0 ? ", " : "") + FullHash.Names[k];
-                string msg = "Тест хеша на тике " + Sim.Tick + " (ожидалось " + n + "): " + (bad.Length == 0 ? "СОВПАДАЕТ с SimRef" : "РАСХОЖДЕНИЕ в: " + bad);
-                if (bad.Length == 0 && Sim.Tick == n) { Debug.Log(msg); toaster.Info(msg); }
-                else { Debug.LogError(msg); toaster.Error(msg); }
+                var refSim = new Simulation(Sim.P.Clone(),
+                    new DigitalTrees.Sim.Terrain(T.W, T.H, (short[])T.Height.Clone(), T.SensorMax), true);
+                try
+                {
+                    refSim.Mode = StepMode.Direct;      // эталон: последовательное управляемое выполнение без джобов и Burst
+                    for (int i = 0; i < n; i++) refSim.StepBatch(1);
+                    var ca = new ulong[FullHash.Count]; var cb = new ulong[FullHash.Count];
+                    FullHash.Compute(Sim, ca, null); FullHash.Compute(refSim, cb, null);
+                    string bad = "";
+                    for (int k = 0; k < ca.Length; k++) if (ca[k] != cb[k]) bad += (bad.Length > 0 ? ", " : "") + FullHash.Names[k];
+                    string msg = "Тест хеша на тике " + Sim.Tick + " (ожидалось " + n + "): " +
+                        (bad.Length == 0 ? "СОВПАДАЕТ с последовательным прогоном Direct" : "РАСХОЖДЕНИЕ в: " + bad);
+                    if (bad.Length == 0 && Sim.Tick == n) { Debug.Log(msg); toaster.Info(msg); }
+                    else { Debug.LogError(msg); toaster.Error(msg); }
+                }
+                finally { refSim.Dispose(); }
             }
             catch (Exception e) { Debug.LogException(e); toaster.Error("Тест хеша: " + e.Message); }
-        }
-
-        static void CopyFields(object src, object dst)
-        {
-            foreach (var fi in src.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
-                dst.GetType().GetField(fi.Name).SetValue(dst, fi.GetValue(src));
         }
 
         [ContextMenu("Restart x50 (проверка утечек)")]

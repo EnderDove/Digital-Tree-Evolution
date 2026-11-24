@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
-using DigitalTrees.SimNative;
+using DigitalTrees.Sim;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;

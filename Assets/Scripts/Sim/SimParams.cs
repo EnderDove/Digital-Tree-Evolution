@@ -27,7 +27,7 @@ namespace DigitalTrees.Sim
         [Param(Wd, false, 1, 2000, "Минимальная высота рельефа")] public int TerrainMin = 40;
         [Param(Wd, false, 1, 2000, "Максимальная высота рельефа")] public int TerrainMax = 80;
         [Param(Wd, false, 10, 4096, "Длина волны рельефа")] public int TerrainWavelength = 150;
-        [Param(Wd, false, int.MinValue, int.MaxValue, "Сид генератора случайных чисел для рельефа")] public int TerrainSeed = 12345;
+        [Param(Wd, false, int.MinValue, int.MaxValue, "Сид генератора случайных чисел для рельефа")] public int TerrainSeed = 57217;
         [Param(Wd, false, 1, 255, "Максимальное значение сенсора")] public int SensorMax = 63;
         [Param(Wd, false, 0, 1, "Создать только один Seed")] public bool OnlyOneSeed = false;
         [Param(Wd, false, 0, 100000, "Минимальное количество начальных Seed")] public int InitialSeedsMin = 50;
@@ -35,7 +35,7 @@ namespace DigitalTrees.Sim
         [Param(Wd, false, 0, 1000000, "Минимальная энергия начального Seed")] public int InitialSeedEnergyMin = 250;
         [Param(Wd, false, 0, 1000000, "Максимальная энергия начального Seed")] public int InitialSeedEnergyMax = 300;
         [Param(Wd, false, 0, 2047, "Начальная позиция Seed по Y")] public int SeedStartY = 200;
-        [Param(Wd, false, int.MinValue, int.MaxValue, "Сид генератора случайных чисел")] public int RngSeed = 1;
+        [Param(Wd, false, int.MinValue, int.MaxValue, "Сид генератора случайных чисел")] public int RngSeed = 42;
 
         [Param(Li, true, 1, 1000, "Максимальный уровень освещенности")] public int LightMax = 3;
         [Param(Li, true, 1, 1000, "Шаг уровня освещенности")] public int LevelStep = 8;
@@ -69,7 +69,7 @@ namespace DigitalTrees.Sim
 
         [Param(Wa, true, 0, 1, "Система воды включена")] public bool WaterEnabled = true;
         [Param(Wa, true, 0, 1000, "Максимальный приход воды на одну корневую клетку")] public int WaterIncome = 10;
-        [Param(Wa, true, 0, 2047, "Y позиция пика распределения воды")] public int WaterPeakY = 30;
+        [Param(Wa, true, 0, 2047, "Y позиция пика распределения воды")] public int WaterPeakY = 50;
         [Param(Wa, true, 1, 1000, "Стандартное отклонение распределения воды")] public int WaterSigma = 12;
         [Param(Wa, true, 1, 100, "Вода, используемая в фотосинтезе")] public int WaterUse = 1;
         [Param(Wa, true, 0, 1, "Доля прихода клетки без воды (льготы полного света нет)")] public double DryIncomeFactor = 0.25;
@@ -84,7 +84,7 @@ namespace DigitalTrees.Sim
         [Param(St, true, 0, 1, "Инвертировать стабильность")] public bool InvertStability = false;
         [Param(St, true, 0, 100, "Множитель стабильности")] public double StabilityMultiplier = 1.5;
         [Param(St, true, 1, 100, "Допуск стабильности для облома ветви")] public int StabilityTolerance = 1;
-        [Param(St, true, 0, 100, "Фактор влияния ветра на стабильность")] public double WindStabilityFactor = 2.0;
+        [Param(St, true, 0, 100, "Фактор влияния ветра на стабильность")] public double WindStabilityFactor = 0.5;
         [Param(St, true, 1, 1000, "Ссылка на высоту ветра")] public int WindHeightRef = 10;
 
         public SimParams Clone() { return (SimParams)MemberwiseClone(); }

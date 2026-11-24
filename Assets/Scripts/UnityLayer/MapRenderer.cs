@@ -1,5 +1,5 @@
 using System;
-using DigitalTrees.SimNative;
+using DigitalTrees.Sim;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;

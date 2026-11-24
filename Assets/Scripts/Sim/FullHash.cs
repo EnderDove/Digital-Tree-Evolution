@@ -1,14 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace DigitalTrees.Sim
 {
-    /// Хеш полного состояния мира по компонентам (этап 1). Формат и порядок обхода фиксированы: этап 2 обязан дать
-    /// на указателях те же значения. Мёртвые слоты хранилищ дают константу Dead: их содержимое не определено.
-    /// Не входят: CellAt (производное, проверяется инвариантами), карта смертей (float, Math.Exp), Moved, Visit, VisitStamp.
-    public static class FullHash
+        /// Формат и порядок обхода зафиксированы: GoldenTable хранит комбинированные хеши именно этого формата (изменение требует перегенерации).
+    public static unsafe class FullHash
     {
         public const int Cells = 0, Trees = 1, Seeds = 2, Genomes = 3, Scalars = 4, Rows = 5, Lists = 6, Display = 7, Count = 8;
         public static readonly string[] Names = { "Cells", "Trees", "Seeds", "Genomes", "Scalars", "Rows", "Lists", "Display" };
@@ -21,9 +18,6 @@ namespace DigitalTrees.Sim
 
         const ulong Basis = 14695981039346656037UL, Dead = 1UL;
 
-        sealed class Box { public ulong V; }
-        static readonly ConditionalWeakTable<Genome, Box> genomeCache = new ConditionalWeakTable<Genome, Box>();
-
         static ulong Mix(ulong h, ulong v) { h = unchecked((h ^ v) * 0x9E3779B97F4A7C15UL); return h ^ (h >> 32); }
         static ulong U(int v) { return unchecked((ulong)(uint)v); }
         static ulong L(long v) { return unchecked((ulong)v); }
@@ -35,38 +29,34 @@ namespace DigitalTrees.Sim
             if (elems != null) elems[k].Add(e);
         }
 
-        static ulong GenomeHash(Genome g)
+        static ulong GenomeHash(SimData* w, int id)
         {
-            Box b;
-            if (genomeCache.TryGetValue(g, out b)) return b.V;
+            GenomeRec* r = w->G.Rec(id);
             ulong h = Basis;
-            for (int i = 0; i < g.D.Length; i++) h = Mix(h, g.D[i]);
-            h = Mix(h, g.XferRows); h = Mix(h, g.TreeIdleRows);
-            genomeCache.Add(g, new Box { V = h });
+            for (int i = 0; i < 160; i++) h = Mix(h, r->D[i]);
+            h = Mix(h, r->XferRows); h = Mix(h, r->TreeIdleRows);
             return h;
         }
 
-        static void ScalarValues(Simulation s, ulong[] v)
+        static void ScalarValues(SimData* w, ulong[] v)
         {
-            var w = s.World;
-            v[0] = D(w.Wind); v[1] = D(w.WindTarget); v[2] = D(w.WindStep); v[3] = U(w.WindTicksLeft);
-            v[4] = U(w.Tick); v[5] = L(s.Extinctions); v[6] = L(w.EndedTrees); v[7] = L(w.BrokenCells); v[8] = L(w.BrokenTrees);
-            v[9] = L(w.GiveDeaths); v[10] = U(w.BrokenRecentC); v[11] = U(w.BrokenRecentT); v[12] = U(w.DirtyN); v[13] = U(w.AffectedN);
-            v[14] = U(w.C.High); v[15] = U(w.C.Count); v[16] = U(w.Tr.High); v[17] = U(w.Tr.Count);
-            v[18] = U(w.S.High); v[19] = U(w.S.Count); v[20] = w.R.StateHash();
+            v[0] = D(w->Wind); v[1] = D(w->WindTarget); v[2] = D(w->WindStep); v[3] = U(w->WindTicksLeft);
+            v[4] = U(w->Tick); v[5] = L(w->Extinctions); v[6] = L(w->EndedTrees); v[7] = L(w->BrokenCells); v[8] = L(w->BrokenTrees);
+            v[9] = L(w->GiveDeaths); v[10] = U(w->BrokenRecentC); v[11] = U(w->BrokenRecentT); v[12] = U(w->DirtyN); v[13] = U(w->AffectedN);
+            v[14] = U(w->C.High); v[15] = U(w->C.Count); v[16] = U(w->Tr.High); v[17] = U(w->Tr.Count);
+            v[18] = U(w->S.High); v[19] = U(w->S.Count); v[20] = w->R.StateHash();
         }
 
-        static ulong FreeList(int[] free, int n)
+        static ulong FreeList(Arr<int> f, int n)
         {
             ulong e = Mix(Basis, U(n));
-            for (int k = 0; k < n; k++) e = Mix(e, U(free[k]));
+            for (int k = 0; k < n; k++) e = Mix(e, U(f[k]));
             return e;
         }
 
-        /// comp: Count значений; elems: null или Count списков (заполняются хешами элементов по порядку индексов).
         public static void Compute(Simulation sim, ulong[] comp, List<ulong>[] elems)
         {
-            var w = sim.World; var C = w.C; var Tr = w.Tr; var S = w.S;
+            SimData* w = sim.D; ref CellStore C = ref w->C; ref TreeStore Tr = ref w->Tr; ref SeedStore S = ref w->S;
             for (int k = 0; k < Count; k++)
             {
                 comp[k] = Basis;
@@ -113,24 +103,24 @@ namespace DigitalTrees.Sim
                 Add(comp, elems, Seeds, e);
             }
 
-            for (int t = 0; t < Tr.High; t++) Add(comp, elems, Genomes, Tr.Alive[t] ? GenomeHash(Tr.Gen[t]) : Dead);
-            for (int si = 0; si < S.High; si++) Add(comp, elems, Genomes, S.Alive[si] ? GenomeHash(S.Gen[si]) : Dead);
+            for (int t = 0; t < Tr.High; t++) Add(comp, elems, Genomes, Tr.Alive[t] ? GenomeHash(w, Tr.GenId[t]) : Dead);
+            for (int si = 0; si < S.High; si++) Add(comp, elems, Genomes, S.Alive[si] ? GenomeHash(w, S.GenId[si]) : Dead);
 
             var sc = new ulong[ScalarNames.Length];
-            ScalarValues(sim, sc);
+            ScalarValues(w, sc);
             for (int i = 0; i < sc.Length; i++) Add(comp, elems, Scalars, sc[i]);
 
-            for (int y = 0; y < w.H; y++)
+            for (int y = 0; y < w->H; y++)
             {
                 int n = C.RowCount[y];
                 ulong e = Mix(Basis, U(n));
-                if (n > 0) { var r = C.Rows[y]; for (int k = 0; k < n; k++) e = Mix(e, U(r[k])); }
+                for (int k = 0; k < n; k++) e = Mix(e, U(C.Rows[y * C.Stride + k]));
                 Add(comp, elems, Rows, e);
             }
 
-            Add(comp, elems, Lists, FreeList(C.free, C.freeN));
-            Add(comp, elems, Lists, FreeList(Tr.free, Tr.freeN));
-            Add(comp, elems, Lists, FreeList(S.free, S.freeN));
+            Add(comp, elems, Lists, FreeList(C.FreeStk, C.FreeN));
+            Add(comp, elems, Lists, FreeList(Tr.FreeStk, Tr.FreeN));
+            Add(comp, elems, Lists, FreeList(S.FreeStk, S.FreeN));
             for (int t = 0; t < Tr.High; t++)
             {
                 ulong e = Dead;
@@ -144,10 +134,9 @@ namespace DigitalTrees.Sim
             }
         }
 
-        /// Человекочитаемое описание элемента компонента (для отчёта о расхождении).
         public static string Describe(Simulation sim, int comp, int idx)
         {
-            var w = sim.World; var C = w.C; var Tr = w.Tr; var S = w.S; var sb = new StringBuilder();
+            SimData* w = sim.D; ref CellStore C = ref w->C; ref TreeStore Tr = ref w->Tr; ref SeedStore S = ref w->S;
             switch (comp)
             {
                 case Cells: case Display:
@@ -155,8 +144,7 @@ namespace DigitalTrees.Sim
                     if (!C.Alive[idx]) return "клетка " + idx + ": мертва";
                     return "клетка " + idx + ": X=" + C.X[idx] + " Y=" + C.Y[idx] + " E=" + C.Energy[idx] + " income=" + C.Income[idx] +
                         " gene=" + C.Gene[idx] + " bud=" + C.IsBud[idx] + " root=" + C.IsRoot[idx] + " anch=" + C.Anch[idx] +
-                        " full=" + C.Full[idx] + " sleep=" + C.Sleep[idx] + " birth=" + C.BirthTick[idx] + " tree=" + C.TreeId[idx] +
-                        " lightIn=" + C.LightIn[idx];
+                        " full=" + C.Full[idx] + " sleep=" + C.Sleep[idx] + " birth=" + C.BirthTick[idx] + " tree=" + C.TreeId[idx] + " lightIn=" + C.LightIn[idx];
                 case Trees:
                     if (idx >= Tr.High) return "индекс за пределами High";
                     if (!Tr.Alive[idx]) return "дерево " + idx + ": мертво";
@@ -172,36 +160,32 @@ namespace DigitalTrees.Sim
                     return idx < Tr.High ? "геном дерева " + idx : "геном Seed " + (idx - Tr.High);
                 case Scalars:
                 {
-                    var sc = new ulong[ScalarNames.Length]; ScalarValues(sim, sc);
+                    var sc = new ulong[ScalarNames.Length]; ScalarValues(w, sc);
                     if (idx >= sc.Length) return "индекс за пределами";
-                    sb.Append(ScalarNames[idx]).Append(" = ");
-                    if (idx < 3) sb.Append(BitConverter.Int64BitsToDouble(unchecked((long)sc[idx])).ToString("R"));
-                    else sb.Append(sc[idx]);
-                    return sb.ToString();
+                    return ScalarNames[idx] + " = " + (idx < 3 ? BitConverter.Int64BitsToDouble(unchecked((long)sc[idx])).ToString("R") : sc[idx].ToString());
                 }
                 case Rows:
                 {
-                    if (idx >= w.H) return "индекс за пределами";
-                    sb.Append("строка ").Append(idx).Append(": ").Append(C.RowCount[idx]).Append(" клеток [");
-                    for (int k = 0; k < C.RowCount[idx] && k < 16; k++) sb.Append(k > 0 ? " " : "").Append(C.Rows[idx][k]);
+                    if (idx >= w->H) return "индекс за пределами";
+                    var sb = new StringBuilder("строка " + idx + ": " + C.RowCount[idx] + " клеток [");
+                    for (int k = 0; k < C.RowCount[idx] && k < 16; k++) sb.Append(k > 0 ? " " : "").Append(C.Rows[idx * C.Stride + k]);
                     return sb.Append(C.RowCount[idx] > 16 ? " …]" : "]").ToString();
                 }
                 case Lists:
                 {
-                    if (idx == 0 || idx == 1 || idx == 2)
+                    if (idx < 3)
                     {
-                        int[] f = idx == 0 ? C.free : idx == 1 ? Tr.free : S.free; int n = idx == 0 ? C.freeN : idx == 1 ? Tr.freeN : S.freeN;
-                        sb.Append(idx == 0 ? "free клеток" : idx == 1 ? "free деревьев" : "free Seed").Append(": ").Append(n).Append(" [");
+                        Arr<int> f = idx == 0 ? C.FreeStk : idx == 1 ? Tr.FreeStk : S.FreeStk; int n = idx == 0 ? C.FreeN : idx == 1 ? Tr.FreeN : S.FreeN;
+                        var sb = new StringBuilder((idx == 0 ? "free клеток" : idx == 1 ? "free деревьев" : "free Seed") + ": " + n + " [");
                         for (int k = Math.Max(0, n - 12); k < n; k++) sb.Append(k > Math.Max(0, n - 12) ? " " : "").Append(f[k]);
                         return sb.Append("] (последние 12, вершина справа)").ToString();
                     }
                     int t = idx - 3;
                     if (t >= Tr.High) return "индекс за пределами";
                     if (!Tr.Alive[t]) return "дерево " + t + ": мертво";
-                    sb.Append("дерево ").Append(t).Append(", Head-список: ");
-                    int cnt = 0;
-                    for (int c = Tr.Head[t]; c >= 0 && cnt < 24; c = C.Next[c]) { sb.Append(cnt > 0 ? " " : "").Append(c); cnt++; }
-                    return sb.ToString();
+                    var s2 = new StringBuilder("дерево " + t + ", Head-список: "); int cnt = 0;
+                    for (int c = Tr.Head[t]; c >= 0 && cnt < 24; c = C.Next[c]) { s2.Append(cnt > 0 ? " " : "").Append(c); cnt++; }
+                    return s2.ToString();
                 }
             }
             return "";

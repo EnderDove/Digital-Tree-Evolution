@@ -3,7 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
-using DigitalTrees.SimNative;
+using DigitalTrees.Sim;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;

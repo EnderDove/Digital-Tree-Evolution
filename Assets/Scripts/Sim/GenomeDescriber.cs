@@ -112,7 +112,7 @@ namespace DigitalTrees.Sim
                 sb.Append("\nУсловия нет: всегда истинно. Строка всегда выполняет команду cmd, dirs этой строки для роста не используются (только если на строку ссылается «расти по строке N» из другой).");
                 return;
             }
-            var k = Conditions.KindOf(c);
+            var k = CondTables.KindOf(c);
             if (k == CondKind.Reserved)
             {
                 sb.Append("\nЗарезервировано: условие всегда ложно, поэтому Bud растёт по dirs этой строки, а Tree ничего не делает.");
@@ -151,7 +151,7 @@ namespace DigitalTrees.Sim
         {
             sb.Append("<b>condParam = ").Append(cp).Append("</b>\n");
             if (c == 0) { sb.Append("Не используется: условия нет."); return; }
-            var k = Conditions.KindOf(c);
+            var k = CondTables.KindOf(c);
             switch (k)
             {
                 case CondKind.Reserved: sb.Append("Не используется: условие зарезервировано (всегда ложно)."); break;
@@ -232,7 +232,7 @@ namespace DigitalTrees.Sim
             int b = row * Genome.Cols, c = d[b + 4], cp = d[b + 5], cmd = d[b + 6], cmdP = d[b + 7];
             sb.Append("Строка ").Append(row).Append(": ");
             if (c == 0) { sb.Append("всегда "); CmdAction(sb, cmd, cmdP, d, p); sb.Append('.'); return; }
-            if (Conditions.KindOf(c) == CondKind.Reserved) { sb.Append("условие всегда ложно, поэтому Bud растёт: "); GrowList(sb, d, row); sb.Append("; Tree ничего не делает."); return; }
+            if (CondTables.KindOf(c) == CondKind.Reserved) { sb.Append("условие всегда ложно, поэтому Bud растёт: "); GrowList(sb, d, row); sb.Append("; Tree ничего не делает."); return; }
             sb.Append("если "); CondExpr(sb, c, cp, p); sb.Append(", то "); CmdAction(sb, cmd, cmdP, d, p);
             sb.Append("; иначе Bud растёт: "); GrowList(sb, d, row); sb.Append(", а Tree ничего не делает.");
         }
@@ -241,8 +241,8 @@ namespace DigitalTrees.Sim
 
         static void CondExpr(StringBuilder sb, int c, int p0, SimParams p)
         {
-            var k = Conditions.KindOf(c);
-            string op = Op[Conditions.OpOf(c)];
+            var k = CondTables.KindOf(c);
+            string op = Op[CondTables.OpOf(c)];
             switch (k)
             {
                 case CondKind.Always: sb.Append("нет условия (всегда истинно)"); break;

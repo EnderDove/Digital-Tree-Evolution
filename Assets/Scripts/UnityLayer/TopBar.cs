@@ -2,7 +2,7 @@ using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using DigitalTrees.SimNative;
+using DigitalTrees.Sim;
 
 namespace DigitalTrees.View
 {

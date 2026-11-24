@@ -2,8 +2,8 @@ using System;
 
 namespace DigitalTrees.Sim
 {
-    /// §20: сводка по деревьям. Update() не аллоцирует, UI вызывает его ~4 раза в секунду.
-    public sealed class SimStats
+    /// §20: сводка по деревьям. Update() не аллоцирует; вызывается на точке синхронизации (~4 раза в секунду).
+    public sealed unsafe class SimStats
     {
         public const int AgeBins = 16;
         public long Tick, Extinctions, EndedTrees;
@@ -12,21 +12,18 @@ namespace DigitalTrees.Sim
         public long EnergyMin, EnergyMax;
         public double MassAvg, HeightAvg, EnergyAvg, AgeAvg;
         public readonly int[] AgeHist = new int[AgeBins];
-        public readonly double[] PhaseShare = new double[8];   // доли времени фаз 1–8 (нужен Simulation.Profile = true)
-        public double Wind, ShortageShare, SupportAvg;          // ветер, доля деревьев с Demand > Supply, средняя ширина опоры
-        public int RootCells, BrokenRecentCells, BrokenRecentTrees;   // BrokenRecentTrees: события «дерево × тик» за 100 тиков
-        public long BrokenCells, BrokenTrees;                   // облом за прогон; Recent: за последние 100 тиков (§9.7)
-        // BrokenTrees и BrokenRecentTrees считают события «дерево × тик»: дерево с обломом в тике учитывается один раз за тик,
-        // а то же дерево, ломавшееся в нескольких тиках, учитывается каждый раз. Это не число различных деревьев.
-        public long GiveDeaths;
+        public readonly double[] PhaseShare = new double[8];
+        public double Wind, ShortageShare, SupportAvg;
+        public int RootCells, BrokenRecentCells, BrokenRecentTrees;     // BrokenRecentTrees: события «дерево × тик» (§9.7)
+        public long BrokenCells, BrokenTrees, GiveDeaths;
 
         public void Update(Simulation s)
         {
-            var w = s.World; var Tr = w.Tr;
-            Tick = w.Tick; Extinctions = s.Extinctions; EndedTrees = w.EndedTrees;
-            Trees = Tr.Count; Seeds = w.S.Count; Cells = w.C.Count;
+            SimData* w = s.D; ref TreeStore Tr = ref w->Tr; ref CellStore C = ref w->C;
+            Tick = w->Tick; Extinctions = w->Extinctions; EndedTrees = w->EndedTrees;
+            Trees = Tr.Count; Seeds = w->S.Count; Cells = C.Count;
             Array.Clear(AgeHist, 0, AgeBins);
-            int n = 0, maxAge = Math.Max(1, w.P.MaxAge);
+            int n = 0, maxAge = Math.Max(1, w->P.MaxAge);
             long ms = 0, hs = 0, es = 0, ags = 0, supSum = 0;
             int shortN = 0, supN = 0;
             MassMin = HeightMin = int.MaxValue; MassMax = HeightMax = int.MinValue;
@@ -54,11 +51,10 @@ namespace DigitalTrees.Sim
 
             ShortageShare = n > 0 ? (double)shortN / n : 0;
             SupportAvg = supN > 0 ? (double)supSum / supN : 0;
-            Wind = w.Wind; BrokenCells = w.BrokenCells; BrokenTrees = w.BrokenTrees;
-            GiveDeaths = w.GiveDeaths;
-            BrokenRecentCells = w.BrokenRecentC; BrokenRecentTrees = w.BrokenRecentT;
+            Wind = w->Wind; BrokenCells = w->BrokenCells; BrokenTrees = w->BrokenTrees; GiveDeaths = w->GiveDeaths;
+            BrokenRecentCells = w->BrokenRecentC; BrokenRecentTrees = w->BrokenRecentT;
             int roots = 0;
-            for (int i = 0; i < w.C.High; i++) if (w.C.Alive[i] && w.C.IsRoot[i] != 0) roots++;
+            for (int i = 0; i < C.High; i++) if (C.Alive[i] && C.IsRoot[i] != 0) roots++;
             RootCells = roots;
 
             long tot = 0;
