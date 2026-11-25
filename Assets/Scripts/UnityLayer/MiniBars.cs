@@ -10,6 +10,7 @@ namespace DigitalTrees.View
     public sealed class MiniBars : MonoBehaviour
     {
         [SerializeField] TMP_Text fontSource;             // шрифт и размер подписей берутся отсюда
+        [SerializeField] Sprite UiSprite;
         [SerializeField] float rowHeight = 14f, labelWidth = 100f, valueWidth = 40f;
 
         TMP_Text[] labels, values;
@@ -34,12 +35,18 @@ namespace DigitalTrees.View
                 bg.offsetMin = new Vector2(labelWidth + 4f, 0f); bg.offsetMax = new Vector2(-(valueWidth + 4f), 0f);
                 var bgImg = bg.gameObject.AddComponent<Image>();
                 bgImg.color = UiTheme.Button; bgImg.raycastTarget = false;
+                bgImg.sprite = UiSprite;
+                bgImg.pixelsPerUnitMultiplier = 2f;
+                bgImg.type = Image.Type.Sliced;
 
                 var fill = NewRt("Fill", bg);
                 fill.anchorMin = Vector2.zero; fill.anchorMax = new Vector2(0f, 1f);
                 fill.offsetMin = Vector2.zero; fill.offsetMax = Vector2.zero;
                 var fImg = fill.gameObject.AddComponent<Image>();
                 fImg.color = UiTheme.Accent; fImg.raycastTarget = false;
+                fImg.sprite = UiSprite;
+                fImg.pixelsPerUnitMultiplier = 2f;
+                fImg.type = Image.Type.Sliced;
                 fills[i] = fill;
             }
         }

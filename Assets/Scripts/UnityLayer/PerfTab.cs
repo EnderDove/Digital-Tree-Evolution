@@ -136,9 +136,9 @@ namespace DigitalTrees.View
             Num("записей геномов", sim.GenomeLive);
             Num("чанков геномов", sim.GenomeChunks);
             if (prof)
-                sb.Append("\n<color=#FBBF24>профиль включён: тики идут по фазам</color>");
+                sb.Append("\n<color=#FBBF24>профиль включён!</color>");
             else if (haveSmooth)
-                sb.Append("\n<color=").Append(UiTheme.HexDim).Append(">профиль выключен: последние замеры</color>");
+                sb.Append("\n<color=").Append(UiTheme.HexDim).Append(">профиль выключен.</color>");
             summary.SetText(sb);
         }
 
