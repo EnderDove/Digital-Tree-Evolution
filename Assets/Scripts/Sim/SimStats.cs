@@ -2,30 +2,30 @@ using System;
 
 namespace DigitalTrees.Sim
 {
-    /// §20: сводка по деревьям. Update() не аллоцирует; вызывается на точке синхронизации (~4 раза в секунду).
+    /// §20: сводка по деревьям для вкладки «Статистика». Update() не аллоцирует; вызывается на точке синхронизации (~4 раза в секунду).
+    /// Профиль фаз сюда не входит: он считается на вкладке «Производительность» прямо из Simulation.PhaseFine.
     public sealed unsafe class SimStats
     {
         public const int AgeBins = 16;
         public long Tick, Extinctions, EndedTrees;
-        public int Trees, Seeds, Cells;
+        public long BrokenTrees;                            // события «дерево × тик» (§9.7), всего за прогон
+        public int Trees, Seeds, SeedsResting, Cells, Genomes;
         public int MassMin, MassMax, HeightMin, HeightMax;
         public long EnergyMin, EnergyMax;
-        public double MassAvg, HeightAvg, EnergyAvg, AgeAvg;
+        public double MassAvg, HeightAvg, EnergyAvg, AgeAvg, Wind;
+        public double BudShare;                             // доля клеток с IsBud (Bud и Rootlet) среди всех клеток, 0..1
         public readonly int[] AgeHist = new int[AgeBins];
-        public readonly double[] PhaseShare = new double[8];
-        public double Wind, ShortageShare, SupportAvg;
-        public int RootCells, BrokenRecentCells, BrokenRecentTrees;     // BrokenRecentTrees: события «дерево × тик» (§9.7)
-        public long BrokenCells, BrokenTrees, GiveDeaths;
 
         public void Update(Simulation s)
         {
-            SimData* w = s.D; ref TreeStore Tr = ref w->Tr; ref CellStore C = ref w->C;
-            Tick = w->Tick; Extinctions = w->Extinctions; EndedTrees = w->EndedTrees;
-            Trees = Tr.Count; Seeds = w->S.Count; Cells = C.Count;
+            SimData* w = s.D; ref TreeStore Tr = ref w->Tr; ref CellStore C = ref w->C; ref SeedStore Sd = ref w->S;
+            Tick = w->Tick; Extinctions = w->Extinctions; EndedTrees = w->EndedTrees; BrokenTrees = w->BrokenTrees;
+            Trees = Tr.Count; Seeds = Sd.Count; Cells = C.Count; Wind = w->Wind;
+            Genomes = w->G.N[2];
+
             Array.Clear(AgeHist, 0, AgeBins);
             int n = 0, maxAge = Math.Max(1, w->P.MaxAge);
-            long ms = 0, hs = 0, es = 0, ags = 0, supSum = 0;
-            int shortN = 0, supN = 0;
+            long ms = 0, hs = 0, es = 0, ags = 0;
             MassMin = HeightMin = int.MaxValue; MassMax = HeightMax = int.MinValue;
             EnergyMin = long.MaxValue; EnergyMax = long.MinValue;
             for (int t = 0; t < Tr.High; t++)
@@ -34,8 +34,6 @@ namespace DigitalTrees.Sim
                 n++;
                 int m = Tr.Mass[t], h = Tr.Height[t]; long e = Tr.Energy[t];
                 ms += m; hs += h; es += e; ags += Tr.Age[t];
-                if (Tr.Demand[t] > Tr.Supply[t]) shortN++;
-                if (Tr.SupMax[t] >= Tr.SupMin[t]) { supSum += Tr.SupMax[t] - Tr.SupMin[t] + 1; supN++; }
                 if (m < MassMin) MassMin = m; if (m > MassMax) MassMax = m;
                 if (h < HeightMin) HeightMin = h; if (h > HeightMax) HeightMax = h;
                 if (e < EnergyMin) EnergyMin = e; if (e > EnergyMax) EnergyMax = e;
@@ -49,17 +47,13 @@ namespace DigitalTrees.Sim
             }
             else { MassAvg = (double)ms / n; HeightAvg = (double)hs / n; EnergyAvg = (double)es / n; AgeAvg = (double)ags / n; }
 
-            ShortageShare = n > 0 ? (double)shortN / n : 0;
-            SupportAvg = supN > 0 ? (double)supSum / supN : 0;
-            Wind = w->Wind; BrokenCells = w->BrokenCells; BrokenTrees = w->BrokenTrees; GiveDeaths = w->GiveDeaths;
-            BrokenRecentCells = w->BrokenRecentC; BrokenRecentTrees = w->BrokenRecentT;
-            int roots = 0;
-            for (int i = 0; i < C.High; i++) if (C.Alive[i] && C.IsRoot[i] != 0) roots++;
-            RootCells = roots;
+            int buds = 0;
+            for (int i = 0; i < C.High; i++) if (C.Alive[i] && C.IsBud[i] != 0) buds++;
+            BudShare = C.Count > 0 ? (double)buds / C.Count : 0;
 
-            long tot = 0;
-            for (int i = 0; i < 8; i++) tot += s.PhaseTicks[i];
-            for (int i = 0; i < 8; i++) PhaseShare[i] = tot > 0 ? (double)s.PhaseTicks[i] / tot : 0;
+            int rest = 0;
+            for (int i = 0; i < Sd.High; i++) if (Sd.Alive[i] && Sd.RestAt[i] >= 0) rest++;
+            SeedsResting = rest;
         }
     }
 }

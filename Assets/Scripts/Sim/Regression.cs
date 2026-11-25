@@ -345,7 +345,6 @@ namespace DigitalTrees.Sim
                     ", высота " + cov.Height + ", Seed на объекте " + cov.Rest + ", прорастаний " + cov.Germ + ", неустойчивых (сумма) " + cov.Unstable);
                 r.Ok(cov.Ended > 0, "ПОКРЫТИЕ: конец жизни (MaxAge) встречается", "EndedTrees = " + cov.Ended);
                 r.Ok(cov.Broken > 0, "ПОКРЫТИЕ: облом встречается", "BrokenCells = " + cov.Broken);
-                r.Ok(cov.Give > 0, "ПОКРЫТИЕ: смерть при передаче (overdraw) встречается", "GiveDeaths = " + cov.Give);
                 r.Ok(cov.Ext > 0, "ПОКРЫТИЕ: вымирание и повторный посев встречаются", "Extinctions = " + cov.Ext);
                 r.Ok(cov.Sleep > 0, "ПОКРЫТИЕ: спящие клетки встречаются", "max = " + cov.Sleep);
                 r.Ok(cov.Roots > 0 && cov.Rootlets > 0, "ПОКРЫТИЕ: Root и Rootlet встречаются", "Root " + cov.Roots + ", Rootlet " + cov.Rootlets);

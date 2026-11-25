@@ -50,6 +50,8 @@ namespace DigitalTrees.View
 
         public void SetPercent(int i, float frac) { Fill(i, frac); values[i].SetText("{0:0}%", frac * 100f); }
 
+        public void SetMs(int i, float frac, float ms) { Fill(i, frac); values[i].SetText("{0:3}", ms); }
+
         void Fill(int i, float frac) { fills[i].anchorMax = new Vector2(Mathf.Clamp01(frac), 1f); }
 
         static RectTransform NewRt(string name, Transform parent)

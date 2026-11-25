@@ -114,13 +114,14 @@ namespace DigitalTrees.Sim
         }
     }
 
-    /// Фазы 4a и 4b одним проходом. Kernel(begin, end) по клеткам копит XferDelta/XferTouched/XferDying (счётчики в SimData),
-    /// Finish применяет дельты и удаляет умирающих. Последовательный вариант; двухпроходная параллельная схема: этап 5.
+    /// Фазы 4a и 4b одним проходом. Kernel(begin, end) по клеткам копит XferDelta/XferTouched (счётчик XferTn в SimData),
+    /// Finish применяет дельты. Передача не убивает: клетка отдаёт не больше, чем у неё сверх содержания следующего тика
+    /// (Upkeep, у корней RootUpkeep), поэтому после передачи E ≥ содержания. Последовательный вариант; параллельная схема: этап 5.
     public static unsafe class TransferSystem
     {
         public static void Run(SimData* w)
         {
-            w->XferTn = 0; w->XferDn = 0;
+            w->XferTn = 0;
             Pass(w, 0, w->C.High, true);
             Finish(w);
         }
@@ -131,8 +132,8 @@ namespace DigitalTrees.Sim
         {
             ref CellStore C = ref w->C; ref TreeStore Tr = ref w->Tr; ref Prm P = ref w->P;
             int* nb = stackalloc int[4];
-            Arr<int> delta = w->XferDelta, touched = w->XferTouched, dying = w->XferDying;
-            int up = P.Upkeep, ru = P.RootUpkeep, tn = w->XferTn, dn = w->XferDn;
+            Arr<int> delta = w->XferDelta, touched = w->XferTouched;
+            int up = P.Upkeep, ru = P.RootUpkeep, tn = w->XferTn;
 
             for (int i = begin; i < end; i++)
             {
@@ -153,28 +154,21 @@ namespace DigitalTrees.Sim
                     if (c >= 0) nb[k++] = c;
                 }
                 if (k == 0) continue;
-                int q = rate / k;
+                int free = e - (C.IsRoot[i] != 0 ? ru : up);     // сверх содержания на следующий тик
+                if (free <= 0) continue;
+                int q = Math.Min(rate / k, free / k);
                 if (q == 0) continue;
-                if (e >= q * k)
-                {
-                    for (int j = 0; j < k; j++) { delta[nb[j]] += q; touched[tn++] = nb[j]; }
-                    delta[i] -= q * k; touched[tn++] = i;
-                }
-                else
-                {
-                    int q2 = (e > 0 ? e : 0) / k;
-                    if (q2 > 0) for (int j = 0; j < k; j++) { delta[nb[j]] += q2; touched[tn++] = nb[j]; }
-                    dying[dn++] = i;
-                }
+                for (int j = 0; j < k; j++) { delta[nb[j]] += q; touched[tn++] = nb[j]; }
+                delta[i] -= q * k; touched[tn++] = i;
             }
-            w->XferTn = tn; w->XferDn = dn;
+            w->XferTn = tn;
         }
 
         public static void Finish(SimData* w)
         {
             ref CellStore C = ref w->C;
-            Arr<int> delta = w->XferDelta, touched = w->XferTouched, dying = w->XferDying;
-            int tn = w->XferTn, dn = w->XferDn;
+            Arr<int> delta = w->XferDelta, touched = w->XferTouched;
+            int tn = w->XferTn;
             for (int j = 0; j < tn; j++)
             {
                 int idx = touched[j], d = delta[idx];
@@ -182,8 +176,7 @@ namespace DigitalTrees.Sim
                 if (C.Alive[idx]) C.Energy[idx] += d;
                 delta[idx] = 0;
             }
-            for (int j = 0; j < dn; j++) { WorldOps.RemoveCell(w, dying[j]); w->GiveDeaths++; }
-            w->XferTn = 0; w->XferDn = 0;
+            w->XferTn = 0;
         }
     }
 

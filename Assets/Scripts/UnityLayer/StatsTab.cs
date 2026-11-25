@@ -7,65 +7,52 @@ using UnityEngine;
 
 namespace DigitalTrees.View
 {
-    /// §15.6: вкладка «Статистика». Обновляется по runner.StatsUpdated (4 раза в секунду, независимо от FPS).
-    /// Профиль фаз (доли времени) включается только пока вкладка открыта (OnEnable / OnDisable).
+    /// §15.6, §20: вкладка «Статистика» (для пользователя). Обновляется по runner.StatsUpdated (4 раза в секунду).
+    /// Профиль фаз сюда не относится: он на вкладке «Производительность» (PerfTab), эта вкладка режим симуляции не меняет.
     /// Висит на странице вкладки. summary: моноширинный TMP, Wrapping выкл.; ширина строки 34 символа.
     public sealed class StatsTab : MonoBehaviour
     {
         const int Wd = 34;
-        static readonly string[] PhaseNames =
-            { "1 свет ветер вода", "2 энергия", "3 голодная смерть", "4 связность, обломы", "5 старение", "6 статистика", "7 Seed", "8 геномы" };
 
         [SerializeField] SimRunner runner;
         [SerializeField] TMP_Text summary;
-        [SerializeField] MiniBars ageBars, phaseBars;
+        [SerializeField] MiniBars ageBars;
         [SerializeField] float charWidthEm = 0.6f;
 
         readonly StringBuilder sb = new StringBuilder(1024), cell = new StringBuilder(32);
         int lastMaxAge = -1;
 
-        void Awake()
-        {
-            ageBars.Build(SimStats.AgeBins);
-            phaseBars.Build(8);
-            for (int i = 0; i < 8; i++) phaseBars.SetLabel(i, PhaseNames[i]);
-        }
+        void Awake() { ageBars.Build(SimStats.AgeBins); }
 
         void OnEnable()
         {
-            runner.Profile = true;
-            ClearPhases();
             runner.StatsUpdated += Refresh;
-            runner.Restarted += ClearPhases;
             Refresh();
         }
 
-        void OnDisable()
-        {
-            runner.Profile = false;
-            runner.StatsUpdated -= Refresh;
-            runner.Restarted -= ClearPhases;
-        }
-
-        void ClearPhases() { if (runner.Sim != null) Array.Clear(runner.Sim.PhaseTicks, 0, 8); }
+        void OnDisable() { runner.StatsUpdated -= Refresh; }
 
         void Refresh()
         {
+            if (runner.Sim == null) return;
             var s = runner.Stats;
             sb.Clear();
             sb.Append("<mspace=").Append(charWidthEm.ToString("0.###", CultureInfo.InvariantCulture)).Append("em>");
             Line("деревьев", s.Trees);
             Line("клеток", s.Cells);
             Line("Seed", s.Seeds);
+            Line("  из них лежат на объектах", s.SeedsResting);
             Line("вымираний", s.Extinctions);
             Line("дожили до MaxAge", s.EndedTrees);
+            Line("событий облома, всего", s.BrokenTrees);
+            Line("геномов (записей)", s.Genomes);
+            LinePct("Bud и Rootlet, % клеток", s.BudShare * 100.0);
             sb.Append("<color=").Append(UiTheme.HexDim).Append('>')
               .Append("       ").Append("      мин").Append("     сред").Append("     макс").Append("</color>\n");
             Row3("масса", s.MassMin, s.MassAvg, s.MassMax);
             Row3("высота", s.HeightMin, s.HeightAvg, s.HeightMax);
             Row3("энергия", s.EnergyMin, s.EnergyAvg, s.EnergyMax);
             LineDec("возраст средний", s.AgeAvg);
-            LineDec("тики/с", runner.TicksPerSecond);
             LineDec2("ветер", s.Wind);
             summary.SetText(sb);
 
@@ -78,7 +65,6 @@ namespace DigitalTrees.View
             int max = 1;
             for (int i = 0; i < SimStats.AgeBins; i++) if (s.AgeHist[i] > max) max = s.AgeHist[i];
             for (int i = 0; i < SimStats.AgeBins; i++) ageBars.SetInt(i, (float)s.AgeHist[i] / max, s.AgeHist[i]);
-            for (int i = 0; i < 8; i++) phaseBars.SetPercent(i, (float)s.PhaseShare[i]);
         }
 
         // ---------- форматирование без лишних аллокаций ----------
@@ -98,6 +84,12 @@ namespace DigitalTrees.View
         void LineDec2(string label, double v)
         {
             cell.Clear(); Dec2(cell, v);
+            Pair(label);
+        }
+
+        void LinePct(string label, double v)
+        {
+            cell.Clear(); Dec1(cell, v); cell.Append('%');
             Pair(label);
         }
 

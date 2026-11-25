@@ -84,7 +84,7 @@ namespace DigitalTrees.Sim
         [Param(St, true, 0, 1, "Инвертировать стабильность")] public bool InvertStability = false;
         [Param(St, true, 0, 100, "Множитель стабильности")] public double StabilityMultiplier = 1.5;
         [Param(St, true, 1, 100, "Допуск стабильности для облома ветви")] public int StabilityTolerance = 1;
-        [Param(St, true, 0, 100, "Фактор влияния ветра на стабильность")] public double WindStabilityFactor = 0.5;
+        [Param(St, true, 0, 100, "Фактор влияния ветра на стабильность")] public double WindStabilityFactor = 0.2;
         [Param(St, true, 1, 1000, "Ссылка на высоту ветра")] public int WindHeightRef = 10;
 
         public SimParams Clone() { return (SimParams)MemberwiseClone(); }

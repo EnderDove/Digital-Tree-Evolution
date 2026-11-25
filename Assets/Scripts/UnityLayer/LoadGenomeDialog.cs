@@ -26,6 +26,10 @@ namespace DigitalTrees.View
         [SerializeField] TMP_Text pathText, statusText, errorText;
         [SerializeField] GenomeTableView preview;
         [SerializeField] Button selectButton, cancelButton, openFolderButton;
+        [SerializeField] Button deleteButton;             // кнопка с иконкой корзины, справа от «Выбрать»
+        [SerializeField] GameObject confirmPanel;         // оверлей подтверждения внутри Window
+        [SerializeField] TMP_Text confirmText;
+        [SerializeField] Button confirmYesButton, confirmNoButton;
 
         readonly List<Item> pool = new List<Item>();
         readonly List<string> shown = new List<string>();
@@ -34,6 +38,7 @@ namespace DigitalTrees.View
         Action<Genome, string> callback;
         string selected, failed;
         Genome selGenome;
+        string deleting;                                  // файл, ожидающий подтверждения удаления
 
         protected override void Awake()
         {
@@ -45,12 +50,20 @@ namespace DigitalTrees.View
             cancelButton.onClick.AddListener(Close);
             openFolderButton.onClick.AddListener(GenomeIO.OpenFolder);
             TooltipTrigger.Attach(openFolderButton.gameObject, "Открыть папку SavedGenoms в проводнике");
+            confirmText.richText = false;
+            deleteButton.onClick.AddListener(AskDelete);
+            confirmYesButton.onClick.AddListener(DoDelete);
+            confirmNoButton.onClick.AddListener(CancelDelete);
+            confirmPanel.SetActive(false);
+            deleteButton.interactable = false;
+            TooltipTrigger.Attach(deleteButton.gameObject, "Удалить выбранный геном (файл .json). Потребуется подтверждение");
         }
 
         /// onPicked(геном, имя файла) вызывается после «Выбрать».
         public void Open(Action<Genome, string> onPicked)
         {
             callback = onPicked;
+            CancelDelete();
             ClearSelection();
             all = null; failed = null;
             searchInput.SetTextWithoutNotify("");
@@ -80,6 +93,7 @@ namespace DigitalTrees.View
 
         protected override void OnClosed()
         {
+            CancelDelete();
             callback = null; selGenome = null; selected = null;
             preview.gameObject.SetActive(false);
         }
@@ -98,14 +112,21 @@ namespace DigitalTrees.View
                 else all = t.Result;
                 RebuildList();
             }
+            if (deleting != null) return;                  // пока открыто подтверждение, список не двигаем
             if (Input.GetKeyDown(KeyCode.DownArrow)) Move(1);
             else if (Input.GetKeyDown(KeyCode.UpArrow)) Move(-1);
         }
 
         public override void Confirm()
         {
+            if (deleting != null) { DoDelete(); return; }
             if (selGenome != null) Accept();
             else if (shown.Count > 0) Select(shown[0]);
+        }
+
+        public override void HandleEscape()
+        {
+            if (deleting != null) CancelDelete(); else Close();
         }
 
         // ---------- список ----------
@@ -153,6 +174,41 @@ namespace DigitalTrees.View
                 it.Bg.color = sel ? UiTheme.Accent : UiTheme.Button;
                 it.L.color = sel ? UiTheme.Panel : shown[i] == failed ? UiTheme.Error : UiTheme.Text;
             }
+            deleteButton.interactable = Target != null;
+        }
+
+        // ---------- удаление ----------
+
+        /// Что удаляет корзина: выбранный файл, а если выбора нет, то видимый файл с ошибкой разбора.
+        string Target { get { return selected != null ? selected : (failed != null && shown.Contains(failed) ? failed : null); } }
+
+        void AskDelete()
+        {
+            string n = Target;
+            if (n == null) return;
+            deleting = n;
+            confirmText.SetText("Удалить файл «" + n + ".json»?\nЭто действие нельзя отменить.");
+            confirmPanel.SetActive(true);
+        }
+
+        void CancelDelete()
+        {
+            deleting = null;
+            confirmPanel.SetActive(false);
+        }
+
+        void DoDelete()
+        {
+            string n = deleting;
+            CancelDelete();
+            if (n == null) return;
+            string err;
+            if (!GenomeIO.Delete(n, out err)) { toaster.Error(err); return; }
+            if (all != null) all.Remove(n);
+            if (selected == n) ClearSelection();
+            if (failed == n) { failed = null; errorText.SetText(""); }
+            RebuildList();
+            toaster.Info("Геном удалён: " + n);
         }
 
         // ---------- выбор ----------

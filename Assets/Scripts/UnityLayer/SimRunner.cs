@@ -36,10 +36,14 @@ namespace DigitalTrees.View
         public float TicksPerSecond { get; private set; }
         /// Тик на последней точке синхронизации (читать вместо Sim.Tick).
         public int Tick { get; private set; }
+        /// Размер пачки тиков, выбранный контроллером (в режиме профиля не используется).
+        public int BatchTicks { get { return batchN; } }
+        /// Сглаженное ожидание Complete на кадр, мс (в режиме профиля 0).
+        public float WaitMs { get; private set; }
         public float SecondsSinceExtinction { get { return Time.unscaledTime - lastExtinctionTime; } }
         public static string ParamsPath { get { return Path.Combine(Application.persistentDataPath, "params.json"); } }
 
-        /// Профиль фаз (вкладка «Статистика»): тики идут сериализованной цепочкой на главном потоке (медленнее).
+        /// Профиль фаз (вкладка «Производительность»): тики идут сериализованной цепочкой на главном потоке (медленнее).
         public bool Profile
         {
             get { return profile; }
@@ -132,6 +136,7 @@ namespace DigitalTrees.View
             long t0 = Stopwatch.GetTimestamp();
             CompleteFlight();
             float waitMs = had ? (float)((Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency) : 0f;
+            if (had) WaitMs += (waitMs - WaitMs) * 0.1f; else if (profile) WaitMs = 0f;
 
             SyncPoint(dt);
             Schedule(waitMs, had);

@@ -84,6 +84,20 @@ namespace DigitalTrees.View
             catch (Exception e) { error = "Не удалось записать файл: " + e.Message; return false; }
         }
 
+        /// Удаляет файл SavedGenoms/<name>.json. Файла уже нет: считается успехом.
+        public static bool Delete(string name, out string error)
+        {
+            error = null;
+            if (string.IsNullOrEmpty(name) || name != Path.GetFileName(name)) { error = "Некорректное имя файла"; return false; }
+            try
+            {
+                string p = PathOf(name);
+                if (File.Exists(p)) File.Delete(p);
+                return true;
+            }
+            catch (Exception e) { error = "Не удалось удалить файл: " + e.Message; return false; }
+        }
+
         /// Имена файлов без расширения, по алфавиту.
         public static List<string> List()
         {

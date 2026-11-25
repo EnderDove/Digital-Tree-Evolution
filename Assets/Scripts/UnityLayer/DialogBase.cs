@@ -32,6 +32,8 @@ namespace DigitalTrees.View
         /// Enter в открытом диалоге (§15.11): основное действие диалога.
         public virtual void Confirm() { }
 
+        public virtual void HandleEscape() { Close(); }
+
         void OnDisable() { if (IsOpen) Close(); }
 
         protected void Show()

@@ -12,12 +12,12 @@ namespace DigitalTrees.View
     public sealed class SidePanel : MonoBehaviour
     {
         const string KeyTab = "dt.tab", KeyCollapsed = "dt.collapsed";
-        static readonly string[] TabTips = { "Параметры (1)", "Статистика (2)", "Инспектор (3)", "Режимы просмотра (4)" };
+        static readonly string[] TabTips = { "Параметры (1)", "Статистика (2)", "Инспектор (3)", "Режимы просмотра (4)", "Производительность (5)"};
 
         [SerializeField] LayoutElement panelLayout;
         [SerializeField] GameObject content;             // контейнер страниц; скрывается при сворачивании
-        [SerializeField] GameObject[] pages;             // 4 страницы: Параметры, Статистика, Инспектор, Режимы просмотра
-        [SerializeField] Button[] tabButtons;            // 4 кнопки полосы вкладок
+        [SerializeField] GameObject[] pages;             // страницы: Параметры, Статистика, Инспектор, Режимы просмотра, Производительность
+        [SerializeField] Button[] tabButtons;            // кнопки полосы вкладок
         [SerializeField] Image[] tabImages;              // Image этих кнопок (подсветка активной)
         [SerializeField] Image[] tabImagesIcons;           // Image иконок кнопок
         [SerializeField] Button chevronButton;
