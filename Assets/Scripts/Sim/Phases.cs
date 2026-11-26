@@ -221,41 +221,64 @@ namespace DigitalTrees.Sim
         {
             ref CellStore C = ref w->C; ref TreeStore Tr = ref w->Tr; int W = w->W, H = w->H;
             Arr<int> st = w->Stack;
-            int stamp = ++w->VisitStamp, sp = 0;
+            int baseStamp = w->VisitStamp + 1;          // Visit >= baseStamp: достигнуто в этой проверке
+            int comps = 0, held = 0, best = 0, bestSize = 0;
             bool anyAnch = false;
 
-            for (int ci = Tr.Head[t]; ci >= 0; ci = C.Next[ci])
-                if (C.Anch[ci] != 0)
-                {
-                    anyAnch = true;
-                    if (C.IsRoot[ci] == 0) { C.Visit[ci] = stamp; st[sp++] = ci; }
-                }
-            if (sp == 0) { Dissolve(w, t, !anyAnch); return; }
-
-            int held = sp;
-            while (sp > 0)
+            for (int s = Tr.Head[t]; s >= 0; s = C.Next[s])
             {
-                int ci = st[--sp], x = C.X[ci], y = C.Y[ci];
-                for (int d = 0; d < 4; d++)
+                if (C.Anch[s] == 0) continue;
+                anyAnch = true;
+                if (C.IsRoot[s] != 0 || C.Visit[s] >= baseStamp) continue;
+                int stamp = ++w->VisitStamp, sp = 0, size = 1;
+                C.Visit[s] = stamp; st[sp++] = s;
+                while (sp > 0)
                 {
-                    int ny = y + Dir.Dy(d);
-                    if (ny < 0 || ny >= H) continue;
-                    int nx = x + Dir.Dx(d);
-                    if (nx < 0) nx = W - 1; else if (nx >= W) nx = 0;
-                    int c = w->CellAt[ny * W + nx];
-                    if (c >= 0 && C.TreeId[c] == t && C.Visit[c] != stamp) { C.Visit[c] = stamp; st[sp++] = c; held++; }
+                    int ci = st[--sp], x = C.X[ci], y = C.Y[ci];
+                    for (int d = 0; d < 4; d++)
+                    {
+                        int ny = y + Dir.Dy(d);
+                        if (ny < 0 || ny >= H) continue;
+                        int nx = x + Dir.Dx(d);
+                        if (nx < 0) nx = W - 1; else if (nx >= W) nx = 0;
+                        int c = w->CellAt[ny * W + nx];
+                        if (c >= 0 && C.TreeId[c] == t && C.Visit[c] < baseStamp) { C.Visit[c] = stamp; st[sp++] = c; size++; }
+                    }
                 }
+                comps++; held += size;
+                if (size > bestSize) { bestSize = size; best = stamp; }   // при равенстве остаётся первая
             }
-            if (held == Tr.Cells[t]) return;
+            if (comps == 0) { Dissolve(w, t, !anyAnch); return; }
 
+            if (held != Tr.Cells[t])
+                for (int ci = Tr.Head[t]; ci >= 0;)
+                {
+                    int next = C.Next[ci];
+                    if (C.Visit[ci] < baseStamp) WorldOps.RemoveCell(w, ci);
+                    ci = next;
+                }
+            if (comps == 1) return;
+
+            int last = w->VisitStamp;
+            for (int s = baseStamp; s <= last; s++) if (s != best) Split(w, t, s);
+            LifeSystem.Recompute(w, t);
+        }
+
+        static void Split(SimData* w, int t, int stamp)
+        {
+            ref CellStore C = ref w->C; ref TreeStore Tr = ref w->Tr;
+            int first = Tr.Head[t];
+            while (C.Visit[first] != stamp) first = C.Next[first];
+            int nt = WorldOps.AllocTree(w, Tr.GenId[t], Tr.Y0[t], C.X[first]);
+            Tr.Age[nt] = Tr.Age[t];
             for (int ci = Tr.Head[t]; ci >= 0;)
             {
                 int next = C.Next[ci];
-                if (C.Visit[ci] != stamp) WorldOps.RemoveCell(w, ci);
+                if (C.Visit[ci] == stamp) WorldOps.MoveCell(w, ci, t, nt);
                 ci = next;
             }
+            LifeSystem.Recompute(w, nt);
         }
-
         static void Dissolve(SimData* w, int t, bool seeds)
         {
             ref CellStore C = ref w->C;

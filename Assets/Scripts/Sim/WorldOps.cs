@@ -41,6 +41,20 @@ namespace DigitalTrees.Sim
             return ci;
         }
 
+        public static void MoveCell(SimData* w, int ci, int from, int to)
+        {
+            ref CellStore C = ref w->C; ref TreeStore Tr = ref w->Tr;
+            int p = C.Prev[ci], n = C.Next[ci];
+            if (p >= 0) C.Next[p] = n; else Tr.Head[from] = n;
+            if (n >= 0) C.Prev[n] = p;
+            Tr.Cells[from]--;
+            int h = Tr.Head[to];
+            C.Prev[ci] = -1; C.Next[ci] = h;
+            if (h >= 0) C.Prev[h] = ci;
+            Tr.Head[to] = ci; Tr.Cells[to]++;
+            C.TreeId[ci] = to;
+        }
+
         /// death = true: карта смертей; false: Detach, конец жизни, распад в Seed.
         public static void RemoveCell(SimData* w, int ci, bool death = true)
         {

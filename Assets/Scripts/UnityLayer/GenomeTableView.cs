@@ -41,13 +41,16 @@ namespace DigitalTrees.View
             sb.Clear();
             sb.Append("<mspace=").Append(charWidthEm.ToString("0.###", CultureInfo.InvariantCulture)).Append("em>");
             sb.Append("<color=").Append(UiTheme.HexDim).Append(">  g   U   R   D   L cnd par cmd par  to rat</color>\n");
+            GenomeReach.Compute(d, out int reach, out int templ);
             for (int r = 0; r < Genome.Rows; r++)
             {
-                bool act = r == activeRow;
+                bool act = r == activeRow, dead = ((reach >> r) & 1) == 0;
                 if (act) sb.Append("<mark=#7DD3FC55>");
+                if (dead) sb.Append("<color=").Append(UiTheme.HexDead).Append('>');
                 sb.Append(act && activeIsBud ? '*' : ' ');
                 Pad(r, 2);
                 for (int f = 0; f < Genome.Cols; f++) { sb.Append(' '); Pad(d[r * Genome.Cols + f], 3); }
+                if (dead) sb.Append("</color>");
                 if (act) sb.Append("</mark>");
                 if (r < Genome.Rows - 1) sb.Append('\n');
             }

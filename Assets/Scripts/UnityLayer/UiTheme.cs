@@ -25,7 +25,7 @@ namespace DigitalTrees.View
         public static readonly Color32 Button = new Color32(0x1E, 0x29, 0x3B, 255);
         public static readonly Color32 ErrorBg = new Color32(0x3B, 0x12, 0x12, 255);
 
-        public const string HexWarn = "#FBBF24", HexError = "#F87171", HexDim = "#94A3B8", HexAccent = "#7DD3FC";
+        public const string HexWarn = "#FBBF24", HexError = "#F87171", HexDim = "#94A3B8", HexAccent = "#7DD3FC", HexDead = "#475569";
 
         // ---------- режимы просмотра ----------
 

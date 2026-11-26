@@ -61,6 +61,7 @@ namespace DigitalTrees.Sim
         [Param(Sd, true, 0, 1, "Вероятность скатывания на дереве")] public double TreeRollFactor = 0.5;
 
         [Param(Mu, true, 0, 1, "Вероятность мутации")] public double MutationChance = 0.25;
+        [Param(Mu, true, 0, 1, "Мутация: полностью перерандомить недостижимые строки генома")] public bool RandomizeUnreachable = false;
         [Param(Mu, true, 1, 16, "Минимальное количество строк затронутых мутацией")] public int MutRowsMin = 1;
         [Param(Mu, true, 1, 16, "Максимальное количество строк затронутых мутацией")] public int MutRowsMax = 3;
 

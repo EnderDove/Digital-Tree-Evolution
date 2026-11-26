@@ -29,7 +29,7 @@ namespace DigitalTrees.Sim
         }
     }
 
-        public static unsafe class GenomeOps
+    public static unsafe class GenomeOps
     {
         public static int NewId(SimData* w)
         {
@@ -118,6 +118,18 @@ namespace DigitalTrees.Sim
             return id;
         }
 
+        static int RandomizeDead(SimData* w, GenomeRec* r)
+        {
+            GenomeReach.Compute(r->D, out int reach, out int templ);
+            int live = reach | templ;
+            for (int row = 0; row < 16; row++)
+            {
+                if (((live >> row) & 1) != 0) continue;
+                for (int f = 0; f < 10; f++) r->D[row * 10 + f] = (byte)w->R.NextInt(w->FieldMax[f] + 1);
+            }
+            return live;
+        }
+
         public static int Mutate(SimData* w, int parent, bool newLineage = false)
         {
             int kMin = w->P.MutRowsMin, kMax = w->P.MutRowsMax;
@@ -135,8 +147,15 @@ namespace DigitalTrees.Sim
                 r->D[row * 10 + f] = (byte)w->R.NextInt(w->FieldMax[f] + 1);
             }
             Finish(w, r);
+            int live = 0xFFFF;
+            if (w->P.RandomizeUnreachable) live = RandomizeDead(w, r);
+            Finish(w, r);
             bool same = true;
-            for (int i = 0; i < 160; i++) if (r->D[i] != pr->D[i]) { same = false; break; }
+            for (int row = 0; row < 16 && same; row++)
+            {
+                if (((live >> row) & 1) == 0) continue;
+                for (int f = 0; f < 10; f++) if (r->D[row * 10 + f] != pr->D[row * 10 + f]) { same = false; break; }
+            }
             r->ParentId = newLineage ? -1 : parent;
             Emit(w, id, r->ParentId, same && !newLineage, r->D);
             return id;
@@ -149,6 +168,48 @@ namespace DigitalTrees.Sim
             GenomeRec* r = w->G.Rec(id);
             if (--r->Ref == 0) { w->G.FreeIds[w->G.N[1]++] = id; w->G.N[2]--; }
         }
+    }
+
+    /// Статическая достижимость строк генома: граф «ген → гены, которые могут вырасти из клетки с этим геном».
+    /// Чистая функция байтов (без ГСЧ и состояния): годится и для Burst, и для UI.
+    public static unsafe class GenomeReach
+    {
+        // 0: условие может быть и истинным, и ложным; 1: всегда истинно; 2: всегда ложно (для Bud)
+        static int Kind(int cond, int par)
+        {
+            if (cond == 0) return 1;
+            if (cond >= 58 || cond == 19) return 2;     // 58–63 зарезервированы; 19 «Tree/Root» у почки всегда ложно
+            if (cond == 21 && par == 0) return 2;       // случайный бросок с вероятностью 0
+            return 0;
+        }
+
+        /// reach: маска строк, гены которых могут появиться у клеток (строка исполняется).
+        /// templ: маска строк, чьи поля U R D L используются (своя строка или «расти по строке N»); reach ⊆ templ не гарантируется.
+        public static void Compute(byte* d, out int reach, out int templ)
+        {
+            reach = 1; templ = 0; int queue = 1;
+            while (queue != 0)
+            {
+                int g = 0; while (((queue >> g) & 1) == 0) g++;
+                queue &= ~(1 << g);
+                int b = g * 10, k = Kind(d[b + 4], d[b + 5]), cmd = d[b + 6];
+                if (k != 1) Children(d, g, ref reach, ref templ, ref queue);
+                if (k != 2 && cmd <= 15) Children(d, cmd, ref reach, ref templ, ref queue);
+            }
+        }
+
+        static void Children(byte* d, int row, ref int reach, ref int templ, ref int queue)
+        {
+            templ |= 1 << row;
+            for (int i = 0; i < 4; i++)
+            {
+                int v = d[row * 10 + i];
+                if (v > 15 || ((reach >> v) & 1) != 0) continue;
+                reach |= 1 << v; queue |= 1 << v;
+            }
+        }
+
+        public static void Compute(byte[] d, out int reach, out int templ) { fixed (byte* p = d) Compute(p, out reach, out templ); }
     }
 
     /// Управляемый геном для UI, файлов и тестов. Sim работает с id записей GenomeTable.
