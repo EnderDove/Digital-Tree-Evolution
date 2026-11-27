@@ -4,9 +4,9 @@ using UnityEngine.UI;
 
 namespace DigitalTrees.View
 {
-    /// Вкладка «Режимы просмотра» (на странице PageViewModes). Кнопки режимов строятся из префаба: 11 кнопок только с иконками
+    /// Вкладка «Режимы просмотра» (на странице PageViewModes). Кнопки режимов строятся из префаба: 12 кнопок только с иконками
     /// (название в тултипе, описание в шапке страницы). Одновременно включён один режим; вернуться к обычному виду
-    /// можно только кнопкой внизу. Обработчики подписываются из кода.
+    /// можно кнопкой внизу, можно повторным нажатием. Обработчики подписываются из кода.
     public sealed class ViewModesTab : MonoBehaviour
     {
         [SerializeField] MapRenderer map;
@@ -36,7 +36,7 @@ namespace DigitalTrees.View
                 ics[i] = ic.GetComponent<Image>();
                 if (i < icons.Length && icons[i] != null) ics[i].sprite = icons[i];
                 ics[i].enabled = ics[i].sprite != null;
-                b.onClick.AddListener(() => map.SetMode(mode));
+                b.onClick.AddListener(() => map.SetMode(map.Mode == mode ? ViewMode.Normal : mode));
                 TooltipTrigger.Attach(b.gameObject, ViewModeInfo.Title(mode));
             }
             normalButton.onClick.AddListener(() => map.SetMode(ViewMode.Normal));

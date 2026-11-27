@@ -4,12 +4,12 @@ namespace DigitalTrees.View
     /// (иконка режима m лежит в icons[(int)m − 1]).
     public enum ViewMode
     {
-        Normal = 0, Energy, EnergyDelta, Deaths, LightLevel, LightAtten, SoilWater, RootWater, Gene, Age, Sleep, Stability
+        Normal = 0, Energy, EnergyDelta, Deaths, LightLevel, LightAtten, SoilWater, RootWater, Gene, Age, Sleep, Stability, Flat
     }
 
     public static class ViewModeInfo
     {
-        public const int Count = 12;
+        public const int Count = 13;
 
         public static string Title(ViewMode m)
         {
@@ -26,6 +26,7 @@ namespace DigitalTrees.View
                 case ViewMode.Age: return "Возраст клетки";
                 case ViewMode.Sleep: return "Счётчик сна";
                 case ViewMode.Stability: return "Устойчивость";
+                case ViewMode.Flat: return "Плоский фон";
                 default: return "Обычный вид";
             }
         }
@@ -56,8 +57,10 @@ namespace DigitalTrees.View
                     return "Сколько тиков клетке осталось спать (1–63). Неспящие клетки приглушены.";
                 case ViewMode.Stability:
                     return "Запас устойчивости дерева (margin): зелёный — запас большой, красный — на границе. Пурпурные клетки сломались бы в этом тике. Корни не участвуют. Без устойчивости (StabilityEnabled выкл) всё приглушено.";
+                case ViewMode.Flat:
+                    return "Базовый вид без градиентов: земля и воздух одним цветом, растения поверх. Для сравнения и как самый дешёвый по отрисовке.";
                 default:
-                    return "Обычный вид: ствол цвета растения, почка светлее, корни коричневые, Seed жёлтые.";
+                    return "Обычный вид: небо и земля с плавным градиентом (земля с шумом), ствол цвета растения, почка светлее, корни коричневые, Seed жёлтые.";
             }
         }
 

@@ -66,6 +66,7 @@ namespace DigitalTrees.View
 
         static Color32 Over(Color32 under, Color32 over)
         {
+            if (under.a == 0) return over;
             float a = over.a / 255f;
             return new Color32((byte)(under.r + (over.r - under.r) * a + 0.5f), (byte)(under.g + (over.g - under.g) * a + 0.5f),
                 (byte)(under.b + (over.b - under.b) * a + 0.5f), 255);

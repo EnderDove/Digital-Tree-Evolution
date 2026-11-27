@@ -43,6 +43,11 @@ namespace DigitalTrees.View
         public bool HasSelection { get; private set; }
         public TreeColors Colors { get { return colors; } }
         public int TexHeight { get { return Height + 2; } }
+        /// Фон за картой (MapBackground) виден только там, где подложка карты прозрачна: Normal и Deaths.
+        public bool BackdropVisible { get { return mode == ViewMode.Normal || mode == ViewMode.Deaths; } }
+        public Simulation Source { get { return sim; } }
+        /// Растёт при каждом Bind: по нему MapBackground замечает рестарт и перестраивает фон.
+        public int BindVersion { get; private set; }
 
         public ViewMode Mode { get { return mode; } }
         public event Action ModeChanged;
@@ -127,15 +132,8 @@ namespace DigitalTrees.View
             emaEnergy = -1f;
             if (tex == null || T.W != Width || T.H != Height) AllocBuffers(T.W, T.H);
             readyIdx = -1; pendingIdx = -1; writeIdx = 0;
-            for (int x = 0; x < Width; x++)
-            {
-                scratch[x] = UiTheme.Ground;                                    // нижняя служебная строка
-                scratch[(Height + 1) * Width + x] = UiTheme.Empty;              // верхняя служебная строка
-            }
-            for (int y = 0; y < Height; y++)
-                for (int x = 0; x < Width; x++)
-                    scratch[(y + 1) * Width + x] = y < T.Height[x] ? UiTheme.Ground : UiTheme.Empty;
-            back.CopyFrom(scratch);
+            UnsafeUtility.MemClear(back.GetUnsafePtr(), (long)back.Length * 4);   // подложка Normal и Deaths прозрачна: фон рисует MapBackground
+            BindVersion++;
             HasSelection = false; bgDirty = true; trackDirty = true; Dirty = true;
         }
 
@@ -222,7 +220,7 @@ namespace DigitalTrees.View
         {
             bgDirty = false;
             var T = s.T; var P = s.P; int W = Width, H = Height;
-            back.CopyTo(scratch);
+            PaintFlat(T.Height);
             switch (mode)
             {
                 case ViewMode.Energy: case ViewMode.EnergyDelta: case ViewMode.RootWater: case ViewMode.Gene:
@@ -265,6 +263,16 @@ namespace DigitalTrees.View
             mback.CopyFrom(scratch);
         }
 
+        /// Плоская подложка для режимов данных и «Плоского фона»: Ground при y < height[x], иначе Empty; служебные строки: низ Ground, верх Empty.
+        void PaintFlat(short[] height)
+        {
+            int W = Width, H = Height;
+            for (int x = 0; x < W; x++) { scratch[x] = UiTheme.Ground; scratch[(H + 1) * W + x] = UiTheme.Empty; }
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    scratch[(y + 1) * W + x] = y < height[x] ? UiTheme.Ground : UiTheme.Empty;
+        }
+
         void UpdateEma(float mean)
         {
             float now = Time.unscaledTime;
@@ -286,7 +294,8 @@ namespace DigitalTrees.View
                     int y = selY + dy;
                     if (y < 0 || y >= Height) continue;
                     int x = ((selX + dx) % Width + Width) % Width;
-                    p[(y + 1) * Width + x] = Color32.Lerp(p[(y + 1) * Width + x], UiTheme.Accent, 0.5f);
+                    int pi = (y + 1) * Width + x;
+                    p[pi] = p[pi].a == 0 ? new Color32(UiTheme.Accent.r, UiTheme.Accent.g, UiTheme.Accent.b, 128) : Color32.Lerp(p[pi], UiTheme.Accent, 0.5f);
                 }
         }
     }
