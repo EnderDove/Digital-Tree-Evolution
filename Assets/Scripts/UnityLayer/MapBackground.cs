@@ -17,9 +17,13 @@ namespace DigitalTrees.View
         [SerializeField, Tooltip("RawImage карты деревьев (MapView): отсюда берётся uvRect")] RawImage view;
         [SerializeField] RawImage sky, ground;
         [SerializeField] BgSettings bg = new BgSettings();
+        [SerializeField, Tooltip("Шейдер экранного дизеринга; если не задан, ищется UI/ScreenSpaceDither")]
+        Shader screenSpaceDitherShader;
 
         Texture2D groundTex, skyTex;
+        Material skyDitherMaterial, previousSkyMaterial;
         short[] heights;
+        bool ditherShaderWarning;
         int W, H, K, bindSeen = -1, sig;
         bool built;
 
@@ -34,6 +38,8 @@ namespace DigitalTrees.View
             }
             if (!built) return;
             if (bg.Signature() != sig) Build();
+
+            UpdateDitherMaterial();
 
             bool on = map.BackdropVisible;
             if (sky.enabled != on) { sky.enabled = on; ground.enabled = on; }
@@ -50,29 +56,64 @@ namespace DigitalTrees.View
         void Build()
         {
             W = map.Width; H = map.Height; K = BackgroundPainter.StripHeight(H);
-            Ensure(ref groundTex, W, H + 2, "DigitalTreesGround");
-            Ensure(ref skyTex, BackgroundPainter.StripW, K, "DigitalTreesSky");
+            Ensure(ref groundTex, W, H + 2, TextureFormat.RGBA32, "DigitalTreesGround");
+            // RGBAFloat сохраняет непрерывный градиент до фрагментного шейдера.
+            // Bayer-квантование выполняется уже в экранном разрешении.
+            Ensure(ref skyTex, BackgroundPainter.StripW, K, TextureFormat.RGBAFloat, "DigitalTreesSky");
 
             NativeArray<Color32> g = groundTex.GetRawTextureData<Color32>();
             BackgroundPainter.PaintGround((Color32*)g.GetUnsafePtr(), heights, W, H, bg);
             groundTex.Apply(false);
 
-            NativeArray<Color32> s = skyTex.GetRawTextureData<Color32>();
-            BackgroundPainter.PaintStrip((Color32*)s.GetUnsafePtr(), H, bg);
+            NativeArray<Color> s = skyTex.GetRawTextureData<Color>();
+            BackgroundPainter.PaintStrip((Color*)s.GetUnsafePtr(), H, bg,
+                QualitySettings.activeColorSpace == ColorSpace.Linear);
             skyTex.Apply(false);
 
             ground.texture = groundTex; sky.texture = skyTex;
             sig = bg.Signature(); built = true;
         }
 
-        static void Ensure(ref Texture2D t, int w, int h, string name)
+        static void Ensure(ref Texture2D t, int w, int h, TextureFormat format, string name)
         {
-            if (t != null && t.width == w && t.height == h) return;
+            if (t != null && t.width == w && t.height == h && t.format == format) return;
             if (t != null) Destroy(t);
-            t = new Texture2D(w, h, TextureFormat.RGBA32, false, false)
+            t = new Texture2D(w, h, format, false, format == TextureFormat.RGBAFloat)
             {
                 name = name, filterMode = FilterMode.Point, wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp
             };
+        }
+
+        void UpdateDitherMaterial()
+        {
+            if (skyDitherMaterial == null)
+            {
+                Shader shader = screenSpaceDitherShader != null
+                    ? screenSpaceDitherShader
+                    : Shader.Find("UI/ScreenSpaceDither");
+                if (shader == null)
+                {
+                    if (!ditherShaderWarning)
+                    {
+                        Debug.LogError("Не найден шейдер UI/ScreenSpaceDither. Добавьте ScreenSpaceDither.shader в проект и назначьте его в инспекторе.", this);
+                        ditherShaderWarning = true;
+                    }
+                    return;
+                }
+                ditherShaderWarning = false;
+
+                previousSkyMaterial = sky.material;
+                skyDitherMaterial = new Material(shader)
+                {
+                    name = "DigitalTreesScreenSpaceDither",
+                    hideFlags = HideFlags.DontSave
+                };
+                sky.material = skyDitherMaterial;
+            }
+
+            skyDitherMaterial.SetFloat("_DitherSky", bg.DitherSky ? 1f : 0f);
+            skyDitherMaterial.SetFloat("_DitherEdge", bg.DitherEdge ? 1f : 0f);
+            skyDitherMaterial.SetFloat("_SkyStart", BackgroundPainter.Pad / (float)K);
         }
 
         [ContextMenu("Перестроить фон")]
@@ -80,6 +121,9 @@ namespace DigitalTrees.View
 
         void OnDestroy()
         {
+            if (sky != null && skyDitherMaterial != null && sky.material == skyDitherMaterial)
+                sky.material = previousSkyMaterial;
+            if (skyDitherMaterial != null) Destroy(skyDitherMaterial);
             if (groundTex != null) Destroy(groundTex);
             if (skyTex != null) Destroy(skyTex);
         }

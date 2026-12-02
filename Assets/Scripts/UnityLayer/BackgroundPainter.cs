@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace DigitalTrees.View
 {
-    /// Параметры фона обычного вида. Правятся в инспекторе MapBackground; изменение любого поля перестраивает фон на лету.
+    /// Параметры фона обычного вида. Правятся в инспекторе MapBackground; изменение полей цвета/градиента перестраивает фон на лету.
     [Serializable]
     public sealed class BgSettings
     {
@@ -18,12 +18,12 @@ namespace DigitalTrees.View
         [Header("Небо")]
         public Color32 SkyBottom = new Color32(0x0B, 0x12, 0x20, 255);
         public Color32 SkyTop = new Color32(0x14, 0x26, 0x40, 255);
-        [Tooltip("Дизеринг Bayer 4×4 для неба")] public bool DitherSky = true;
+        [Tooltip("Экранный дизеринг Bayer 4×4 для неба")] public bool DitherSky = true;
 
         [Header("За краями карты")]
         public Color32 GroundAbyss = new Color32(0x12, 0x0B, 0x06, 255);
         [Tooltip("Клеток, на которых градиент за краем карты затухает до ровного цвета (не больше BackgroundPainter.Pad)")] public int EaseRows = 256;
-        [Tooltip("Дизеринг Bayer 4×4 для затухания земли в GroundAbyss ниже нижней границы карты")] public bool DitherEdge = true;
+        [Tooltip("Экранный дизеринг Bayer 4×4 для затухания земли в GroundAbyss ниже нижней границы карты")] public bool DitherEdge = true;
 
         /// Хеш полей: MapBackground сравнивает его каждый кадр и перестраивает фон при изменении (правки в инспекторе на лету).
         public int Signature()
@@ -33,7 +33,8 @@ namespace DigitalTrees.View
                 int h = 17;
                 h = h * 31 + C(GroundTop); h = h * 31 + C(GroundDeep); h = h * 31 + C(SkyBottom); h = h * 31 + C(SkyTop); h = h * 31 + C(GroundAbyss);
                 h = h * 31 + Tau.GetHashCode(); h = h * 31 + BottomRows; h = h * 31 + Noise.GetHashCode();
-                h = h * 31 + (DitherSky ? 1 : 0); h = h * 31 + (DitherEdge ? 1 : 0); h = h * 31 + EaseRows;
+                // DitherSky и DitherEdge — параметры материала, не требуют перестройки текстуры.
+                h = h * 31 + EaseRows;
                 return h;
             }
         }
@@ -44,17 +45,15 @@ namespace DigitalTrees.View
     /// Рисует фон обычного вида в два слоя (оба строятся один раз и при смене настроек, не каждый кадр):
     ///   • земля: текстура W×(H+2) по клеткам, непрозрачна только под рельефом (глубина d = Height[x] − 1 − y), остальное прозрачно;
     ///   • небо и «за краями»: полоса StripW×K, не зависящая от x. Ряд k соответствует клетке y = k − Pad. Выше y = H−1 градиент неба
-    ///     продолжается и затухает до ровного цвета, ниже y = 0 земля темнеет до GroundAbyss. Дизеринг Bayer в небе (Dither) и в земле
-    ///     за краями (DitherEdge); сама земля под рельефом — без дизеринга.
+    ///     продолжается и затухает до ровного цвета, ниже y = 0 земля темнеет до GroundAbyss. Цвета полосы
+    ///     хранятся без квантования; экранный шейдер применяет Bayer 4×4 отдельно к небу и к земле за краями.
     /// Чистые статические функции над указателями и blittable-значениями: переносятся в Burst-джоб заменой BgSettings на struct.
     /// Цена: земля O(клеток земли) с таблицами по d и y (без exp на клетку) и одним хешем на клетку; полоса O(H + 2·Pad).
     /// Случайность только целочисленный хеш (x, y): SimData.R и UnityEngine.Random не используются.
     public static unsafe class BackgroundPainter
     {
         public const int Pad = 1024;        // строк полосы над и под картой; дальше полоса растягивается (там уже ровный цвет)
-        public const int StripW = 4;        // ширина полосы = период матрицы Bayer
-
-        static readonly byte[] Bayer4 = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+        public const int StripW = 4;        // техническая ширина полосы; цвет одинаковый по x
 
         public static int StripHeight(int H) { return H + 2 * Pad; }
 
@@ -65,9 +64,6 @@ namespace DigitalTrees.View
             int i = (int)(v + thr);                 // v ≥ 0: усечение = floor; thr = 0.5 даёт обычное округление
             return (byte)(i < 0 ? 0 : i > 255 ? 255 : i);
         }
-
-        // Порог Bayer (b + 0.5)/16 в [0, 1): среднее значение квантования равно исходному.
-        static float Bayer(int x, int y) { return (Bayer4[(x & 3) | ((y & 3) << 2)] + 0.5f) * (1f / 16f); }
 
         /// Целочисленный хеш (x, y, salt) → [0, 1).
         static float Hash01(int x, int y, uint salt)
@@ -118,36 +114,50 @@ namespace DigitalTrees.View
             }
         }
 
-        /// Полоса неба и «за краями». o: StripW·StripHeight(H) пикселей; ряд k = клетка y = k − Pad.
-        ///   y ≥ 0: небо, u = y/(H−1) линейно (цвет считается во float, ступени 1 единица после округления или дизеринга);
-        ///          выше y = H−1 наклон градиента затухает до нуля за EaseRows строк (нет излома и «крышки»);
-        ///   y < 0: земля, GroundDeep на y = −1 плавно темнеет до GroundAbyss за EaseRows строк (дизеринг по флагу DitherEdge).
-        public static void PaintStrip(Color32* o, int H, BgSettings s)
+        /// Полоса неба и «за краями». Цвета пишутся в float-текстуру без 8-битного квантования.
+        /// Экранный шейдер применяет ordered dithering после выборки текстуры, поэтому матрица не масштабируется вместе с картой.
+        /// Для RGBAFloat (linear=true) в Linear Color Space сохраняем эквивалент старого sRGB-цвета.
+        public static void PaintStrip(Color* o, int H, BgSettings s, bool linear)
         {
             int K = StripHeight(H);
             Vector3 bot = V(s.SkyBottom), top = V(s.SkyTop), deep = V(s.GroundDeep), abyss = V(s.GroundAbyss);
             float m = 1f / Math.Max(1, H - 1), ease = Mathf.Clamp(s.EaseRows, 1, Pad);
+            const float inv255 = 1f / 255f;
             for (int k = 0; k < K; k++)
             {
                 int y = k - Pad;
-                Vector3 c; bool dith;
+                Vector3 c;
                 if (y < 0)
                 {
                     float q = Mathf.Clamp01((-y - 1) / ease);
                     c = Vector3.Lerp(deep, abyss, q * q * (3f - 2f * q));
-                    dith = s.DitherEdge;
                 }
                 else
                 {
                     c = bot + (top - bot) * SkyU(y, H - 1, m, ease);
-                    dith = s.DitherSky;
                 }
-                for (int i = 0; i < StripW; i++)
+
+                float r = c.x * inv255, g = c.y * inv255, b = c.z * inv255;
+                if (linear)
                 {
-                    float thr = dith ? Bayer(i, y) : 0.5f;
-                    o[k * StripW + i] = new Color32(Q(c.x, thr), Q(c.y, thr), Q(c.z, thr), 255);
+                    // RGBA32 ground texture is sampled with the hardware sRGB transfer function.
+                    // Use that exact transfer curve here too; Mathf's gamma approximation can
+                    // produce a visible color step where this strip meets the ground texture.
+                    r = SrgbToLinear(r);
+                    g = SrgbToLinear(g);
+                    b = SrgbToLinear(b);
                 }
+                Color pixel = new Color(r, g, b, 1f);
+                int row = k * StripW;
+                for (int x = 0; x < StripW; x++) o[row + x] = pixel;
             }
+        }
+
+        static float SrgbToLinear(float c)
+        {
+            return c <= 0.04045f
+                ? c / 12.92f
+                : Mathf.Pow((c + 0.055f) / 1.055f, 2.4f);
         }
 
         /// u(y): 0 на y = 0, линейно до 1 на y = topY; выше наклон m линейно спадает до нуля на ease строках (квадратичный подъём).
